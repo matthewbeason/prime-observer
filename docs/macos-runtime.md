@@ -167,6 +167,27 @@ sudo bin/prime_runtime.sh start
 sudo bin/prime_runtime.sh restart
 ```
 
+After changing the source-controlled core plists, apply them to an existing
+system installation with:
+
+```bash
+sudo bin/prime_runtime.sh update
+```
+
+This validates and backs up the installed core plists in a private directory
+under `/Library/Application Support/Prime Observer/`, replaces them, and
+restarts the core services. A failed update attempts to restore the saved
+configuration. Optional agents and log rotation are not changed.
+
+Collector, transform, and HTTP use `ProcessType=Standard`; daily backup remains
+`Background`. The live pipeline must make progress during post-update startup
+load: a slow SQLite reader in the transform can hold a shared lock long enough
+to exhaust collector write retries in rollback-journal mode. Explicit
+`Background` resource limits can stretch that read substantially under CPU and
+disk contention. `Standard` retains launchd's normal resource management
+without the stricter Background classification. Reboot startup still comes
+from the installed, enabled system daemons, independently of GUI login.
+
 Rollback restores the saved LaunchAgent plists and removes the installed
 system plists without touching SQLite, generated artifacts, logs, or backups:
 

@@ -41,6 +41,13 @@ class MacOSRuntimeArchitectureTests(unittest.TestCase):
         self.assertEqual(payload["StartCalendarInterval"], {"Hour": 3, "Minute": 15})
         self.assertIn("--no-replicate", payload["ProgramArguments"])
 
+    def test_live_pipeline_avoids_background_resource_limits(self):
+        for component in ("collector", "transform", "http"):
+            payload = self.load(f"com.mbeason.prime-observer.{component}.plist")
+            self.assertEqual(payload["ProcessType"], "Standard")
+        backup = self.load("com.mbeason.prime-observer.storage-backup.plist")
+        self.assertEqual(backup["ProcessType"], "Background")
+
     def test_runtime_tool_uses_explicit_domains_and_preserves_rollback(self):
         body = (ROOT / "bin" / "prime_runtime.sh").read_text()
         self.assertIn('launchctl bootstrap system', body)

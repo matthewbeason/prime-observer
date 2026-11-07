@@ -21,7 +21,7 @@ LABELS=(
 )
 
 usage() {
-  print "usage: $0 {install|start|stop|restart|status|rollback|install-rotation|uninstall-rotation|rotate-logs}"
+  print "usage: $0 {install|update|start|stop|restart|status|rollback|install-rotation|uninstall-rotation|rotate-logs}"
 }
 
 require_root() {
@@ -147,6 +147,39 @@ install_core() {
   install_rotation
   print "Prime Observer core now belongs to the system launchd domain and runs as $OWNER_USER."
   "$0" status
+}
+
+update_core() {
+  require_root
+  validate_configuration
+  local label installed backup
+  # Update an existing system installation only; preserve its exact plists for
+  # recovery before stopping any service. Rotation and optional agents are separate.
+  for label in $LABELS; do
+    installed="$SYSTEM_PLIST_DIRECTORY/$label.plist"
+    [[ -f "$installed" && ! -L "$installed" ]] || {
+      print -u2 "Missing or symlinked system plist: $installed; refusing update."
+      return 1
+    }
+    /usr/bin/plutil -lint "$installed" >/dev/null
+  done
+  [[ -d "$ROTATION_DIRECTORY" && ! -L "$ROTATION_DIRECTORY" ]] || {
+    print -u2 "Missing or symlinked runtime directory: $ROTATION_DIRECTORY"
+    return 1
+  }
+  backup="$(/usr/bin/mktemp -d "$ROTATION_DIRECTORY/core-update.XXXXXXXX")"
+  for label in $LABELS; do
+    /bin/cp -p "$SYSTEM_PLIST_DIRECTORY/$label.plist" "$backup/$label.plist"
+  done
+  print "Prior system plists saved in $backup"
+  trap 'print -u2 "Update failed; restoring prior system plists from $backup"; stop_system_services || true; for label in $LABELS; do /usr/bin/install -o root -g wheel -m 644 "$backup/$label.plist" "$SYSTEM_PLIST_DIRECTORY/$label.plist"; done; bootstrap_system_services || true' ZERR
+  stop_system_services
+  for label in $LABELS; do
+    /usr/bin/install -o root -g wheel -m 644 "$SYSTEM_PLIST_SOURCE/$label.plist" "$SYSTEM_PLIST_DIRECTORY/$label.plist"
+  done
+  bootstrap_system_services
+  trap - ZERR
+  print "Prime core system plists updated; prior configuration retained in $backup"
 }
 
 install_rotation() {
@@ -342,6 +375,9 @@ PY
 case "${1:-}" in
   install)
     install_core
+    ;;
+  update)
+    update_core
     ;;
   start)
     require_root
