@@ -21,7 +21,7 @@ LABELS=(
 )
 
 usage() {
-  print "usage: $0 {install|update|start|stop|restart|status|rollback|install-rotation|uninstall-rotation|rotate-logs}"
+  print "usage: $0 {install|update|start|stop|restart|status [--check]|rollback|install-rotation|uninstall-rotation|rotate-logs}"
 }
 
 require_root() {
@@ -395,6 +395,12 @@ case "${1:-}" in
     bootstrap_system_services
     ;;
   status)
+    if [[ "$#" -eq 2 && "$2" == --check ]]; then
+      exec /usr/bin/python3 -B "$BASE/bin/pipeline_integrity.py"
+    elif [[ "$#" -ne 1 ]]; then
+      usage
+      exit 64
+    fi
     show_core_summary
     for label in $LABELS; do show_service "$label"; done
     show_rotation

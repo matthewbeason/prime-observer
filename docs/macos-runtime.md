@@ -158,6 +158,30 @@ Review status without privilege:
 bin/prime_runtime.sh status
 ```
 
+For a bounded, read-only pipeline check, run:
+
+```bash
+bin/prime_runtime.sh status --check
+```
+
+The check returns `0` when the newest committed SQLite observation, the last
+completed publication, and the published observation watermark are current
+within five minutes, and loopback HTTP serves the expected `latest.csv` and
+`dashboard_health.json` bytes. It returns `1` with the first failed stage.
+Collection failures include unavailable or stale SQLite data. Publication
+failures include a missing or stale receipt and local artifacts that disagree
+with it. Serving failures indicate an HTTP error or a mismatch with artifacts
+that agree with the receipt on disk. Collection can lead publication within
+the freshness budget.
+
+The transform atomically replaces `viz/pipeline_completion.json` after its
+required outputs finish. The receipt records the generation and completion
+timestamps, the latest included observation, and SHA-256 fingerprints for the
+two checked artifacts. Individual artifacts retain their existing publication
+ordering and atomic replacement. During an overlapping transform, the check
+retries once and allows up to 45 seconds for a partial publication to finish.
+After deployment, wait for the first scheduled transform to produce a receipt.
+
 Install or control the system services:
 
 ```bash

@@ -1,5 +1,6 @@
 import csv
 import datetime as dt
+import hashlib
 import importlib.util
 import io
 import json
@@ -306,6 +307,53 @@ class TransformLatestTest(unittest.TestCase):
         by_view = {item["scope"]["view"]: item for item in observations["observations"]}
         self.assertEqual(by_view["current_attribution"]["state"]["label"], attribution["attribution_label"])
         self.assertEqual(by_view["window_attribution"]["state"]["label"], attribution["window_attribution"]["label"])
+
+    def test_completion_receipt_tracks_successful_publication_only(self):
+        now = dt.datetime(2026, 6, 15, 18, tzinfo=dt.timezone.utc)
+        newest = now - dt.timedelta(seconds=10)
+        self.write_rows([
+            self.telemetry_row(newest.isoformat(), "1.1.1.1", 25),
+            self.telemetry_row((newest - dt.timedelta(seconds=10)).isoformat(), "192.168.1.1", 8),
+        ])
+        env = {"PRIME_OBSERVER_GENERATED_AT": now.isoformat()}
+        started = dt.datetime.now(dt.timezone.utc)
+        with mock.patch.dict(self.module.os.environ, env):
+            self.run_main_capturing_output()
+        ended = dt.datetime.now(dt.timezone.utc)
+
+        receipt_path = self.viz_dir / self.module.COMPLETION_RECEIPT
+        original = receipt_path.read_bytes()
+        receipt = json.loads(original)
+        self.assertEqual(receipt["generated_at"], now.isoformat())
+        self.assertEqual(receipt["observation_through"], newest.isoformat())
+        self.assertLessEqual(started, dt.datetime.fromisoformat(receipt["completed_at"]))
+        self.assertLessEqual(dt.datetime.fromisoformat(receipt["completed_at"]), ended)
+        for path in (self.module.OUT, self.module.DASHBOARD_HEALTH_OUT):
+            self.assertEqual(receipt["sha256"][path.name], hashlib.sha256(path.read_bytes()).hexdigest())
+
+        self.write_rows([self.telemetry_row(now.isoformat(), "1.1.1.1", 30)])
+        later = now + dt.timedelta(seconds=30)
+        env = {"PRIME_OBSERVER_GENERATED_AT": later.isoformat()}
+        write_atomic = self.module.write_json_atomic
+
+        def interrupt_last_artifact(path, data, **kwargs):
+            if path == self.module.OPERATIONAL_LEARNINGS_OUT:
+                raise OSError("interrupted publication")
+            return write_atomic(path, data, **kwargs)
+
+        with mock.patch.dict(self.module.os.environ, env), mock.patch.object(
+            self.module, "write_json_atomic", side_effect=interrupt_last_artifact
+        ), self.assertRaisesRegex(OSError, "interrupted publication"):
+            self.run_main_capturing_output()
+
+        self.assertNotEqual(hashlib.sha256(self.module.OUT.read_bytes()).hexdigest(), receipt["sha256"][self.module.OUT.name])
+        self.assertEqual(receipt_path.read_bytes(), original)
+
+        with mock.patch.dict(self.module.os.environ, env):
+            self.run_main_capturing_output()
+        recovered = json.loads(receipt_path.read_bytes())
+        self.assertEqual(recovered["generated_at"], later.isoformat())
+        self.assertEqual(recovered["observation_through"], now.isoformat())
 
     def test_one_central_source_selection_drives_chart_and_semantics(self):
         now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)

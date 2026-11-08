@@ -2,6 +2,7 @@
 from pathlib import Path
 import csv
 import datetime as dt
+import hashlib
 import json
 import os
 from collections import defaultdict
@@ -51,6 +52,7 @@ from incident_similarity import build_incident_similarity
 from operational_learnings import build_operational_learnings
 from time_context import build_time_context
 from mesh_context import refresh_mesh_context
+from pipeline_integrity import COMPLETION_RECEIPT
 from raw_observation_source import (
     CSV_ONLY,
     SQLITE_ONLY,
@@ -1415,12 +1417,14 @@ def build_dashboard_health(rows, attribution, generated_at, health_dimensions=No
     return payload
 
 
-def write_json_atomic(path, data):
+def write_json_atomic(path, data, *, fingerprint=False):
     tmp = path.with_suffix(path.suffix + ".tmp")
     with tmp.open("w") as f:
         json.dump(data, f, indent=2)
         f.write("\n")
+    digest = hashlib.sha256(tmp.read_bytes()).hexdigest() if fingerprint else None
     tmp.replace(path)
+    return digest
 
 
 def load_optional_json(path):
@@ -1511,6 +1515,7 @@ def main():
         for row in chart_rows:
             writer.writerow(row)
 
+    csv_digest = hashlib.sha256(tmp.read_bytes()).hexdigest()
     tmp.replace(OUT)
 
     lan_series_preview, wan_series_preview = to_dashboard_series(rows_out)
@@ -1554,7 +1559,7 @@ def main():
         baseline_history=baseline_history,
         application_experience=application_experience,
     )
-    write_json_atomic(DASHBOARD_HEALTH_OUT, dashboard_health)
+    health_digest = write_json_atomic(DASHBOARD_HEALTH_OUT, dashboard_health, fingerprint=True)
     mesh_context = refresh_mesh_context(
         VIZ_DIR / "mesh_context.json",
         generated_at=now,
@@ -1675,6 +1680,16 @@ def main():
     )
     print(f"WAN baseline files used: {', '.join(baseline_sources) if baseline_sources else 'none'}")
     print(f"WAN baseline hours available: {sorted(baseline_by_hour.keys())}")
+
+    # The raw observation source orders rows chronologically, and projection
+    # preserves that order. Publish this receipt after every output has returned.
+    write_json_atomic(VIZ_DIR / COMPLETION_RECEIPT, {
+        "schema_version": 1,
+        "generated_at": now.isoformat(),
+        "completed_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "observation_through": chart_rows[-1]["ts"] if chart_rows else None,
+        "sha256": {OUT.name: csv_digest, DASHBOARD_HEALTH_OUT.name: health_digest},
+    })
 
 
 if __name__ == "__main__":
