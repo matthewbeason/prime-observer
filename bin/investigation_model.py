@@ -2089,6 +2089,17 @@ def write_json_once(path, payload):
     return {"written": True, "state": "written"}
 
 
+def snapshot_file_versions(investigations_dir):
+    versions = {}
+    try:
+        for path in Path(investigations_dir).glob("*.json"):
+            stat = path.stat()
+            versions[path] = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+    except OSError:
+        return None
+    return versions
+
+
 def write_completed_investigation_history(
     *,
     rows_out,
@@ -2116,23 +2127,24 @@ def write_completed_investigation_history(
         for event in current.get("events") or []
         if event.get("lifecycle_state") == "complete" and event.get("id")
     ]
-    initial_projection = build_completed_history_projection(
+    initial_versions = snapshot_file_versions(investigations_dir)
+    projection = build_completed_history_projection(
         investigations_dir,
         generated_at=generated_at,
         generator=INVESTIGATION_GENERATOR,
     )
     represented_identities = {
         item["canonical_event_id"]
-        for item in initial_projection["catalog"].get("canonical_events", [])
+        for item in projection["catalog"].get("canonical_events", [])
     } | {
         item["canonical_event_id"]
-        for item in initial_projection["catalog"].get("identity_conflicts", [])
+        for item in projection["catalog"].get("identity_conflicts", [])
     }
     untrusted_legacy_event_ids = {
         item.get("event_id")
         for item in (
-            initial_projection["catalog"].get("invalid_snapshots", [])
-            + initial_projection["catalog"].get("identity_incomplete_snapshots", [])
+            projection["catalog"].get("invalid_snapshots", [])
+            + projection["catalog"].get("identity_incomplete_snapshots", [])
         )
         if item.get("event_id")
     }
@@ -2206,12 +2218,16 @@ def write_completed_investigation_history(
                 detected_at=generated_at,
             ))
 
-    final_projection = build_completed_history_projection(
-        investigations_dir,
-        generated_at=generated_at,
-        generator=INVESTIGATION_GENERATOR,
-    )
-    catalog = final_projection["catalog"]
+    # Reuse this run's projection when the archive stayed unchanged. Rescan
+    # after publishing or when a concurrent change may affect the catalog.
+    if written or initial_versions is None or snapshot_file_versions(investigations_dir) != initial_versions:
+        del projection
+        projection = build_completed_history_projection(
+            investigations_dir,
+            generated_at=generated_at,
+            generator=INVESTIGATION_GENERATOR,
+        )
+    catalog = projection["catalog"]
     write_json_atomic(catalog_path, catalog)
     return {
         "snapshots_written": written,
@@ -2221,7 +2237,7 @@ def write_completed_investigation_history(
         "snapshot_count": catalog.get("physical_snapshot_count", 0),
         "canonical_event_count": catalog.get("canonical_event_count", 0),
         "catalog": catalog,
-        "canonical_snapshots": final_projection["canonical_snapshots"],
+        "canonical_snapshots": projection["canonical_snapshots"],
     }
 
 

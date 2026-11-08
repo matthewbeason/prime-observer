@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1020,6 +1021,70 @@ class InvestigationModelTest(unittest.TestCase):
             )
 
         self.assertEqual(second["catalog"]["canonical_events"], first["catalog"]["canonical_events"])
+
+    def test_unchanged_archive_parses_valid_and_malformed_snapshots_once(self):
+        import completed_history
+
+        rows = [self.row(0, p95=180, raw=True), self.row(1, p95=181, raw=True, sustained=True)]
+        rows.extend(self.row(minute) for minute in (2, 3, 17))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "investigations"
+            args = {
+                **self.history_args(rows),
+                "investigations_dir": archive,
+                "catalog_path": root / "investigation_catalog.json",
+            }
+            self.module.write_completed_investigation_history(**args)
+            malformed = archive / "malformed.json"
+            malformed.write_text("{bad json")
+            expected = self.module.build_completed_history_projection(
+                archive, generated_at=args["generated_at"], generator=self.module.INVESTIGATION_GENERATOR
+            )
+            with mock.patch.object(completed_history, "load_snapshot", wraps=completed_history.load_snapshot) as load:
+                result = self.module.write_completed_investigation_history(**args)
+
+            self.assertEqual(load.call_args_list, [mock.call(path) for path in sorted(archive.glob("*.json"))])
+            self.assertEqual(result["snapshots_written"], [])
+            self.assertEqual(result["catalog"], expected["catalog"])
+            self.assertEqual(result["canonical_snapshots"], expected["canonical_snapshots"])
+            self.assertEqual(malformed.read_text(), "{bad json")
+
+    def test_archive_change_during_history_processing_refreshes_projection(self):
+        for before, after in ((None, "[]"), ("{bad json", "[]"), ("{bad json", None)):
+            with self.subTest(before=before, after=after), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                snapshot = root / "changed.json"
+                if before is not None:
+                    snapshot.write_text(before)
+                project = self.module.build_completed_history_projection
+                projections = []
+
+                def project_with_change(*args, **kwargs):
+                    result = project(*args, **kwargs)
+                    if not projections:
+                        if after is None:
+                            snapshot.unlink()
+                        else:
+                            snapshot.write_text(after)
+                    projections.append(result)
+                    return result
+
+                with mock.patch.object(self.module, "build_completed_history_projection", side_effect=project_with_change):
+                    result = self.module.write_completed_investigation_history(
+                        rows_out=[],
+                        generated_at=self.base,
+                        investigations_dir=root,
+                        catalog_path=root / "catalog.json",
+                        current_investigation={"events": []},
+                    )
+
+                self.assertEqual(len(projections), 2)
+                self.assertEqual(result["catalog"], projections[1]["catalog"])
+                if after is None:
+                    self.assertEqual(result["snapshot_count"], 0)
+                else:
+                    self.assertEqual(result["invalid_snapshots"][0]["error_type"], "structurally_invalid")
 
 
 if __name__ == "__main__":
