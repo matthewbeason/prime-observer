@@ -184,7 +184,7 @@ class InvestigationModelTest(unittest.TestCase):
 
     def test_adaptive_recovery_closes_legacy_incident_into_degraded_baseline(self):
         rows = [self.row(0, p95=180, raw=True), self.row(1, p95=181, raw=True, sustained=True)]
-        rows.extend(self.row(minute, p95=176, raw=True, sustained=True) for minute in (2, 3, 11, 18))
+        rows.extend(self.row(minute, p95=176, raw=True, sustained=True) for minute in (2, 3, 7, 11, 15, 18))
         payload = self.build_with_adaptive(rows, self.adaptive_dimensions(start=self.base + dt.timedelta(minutes=2), end=self.base + dt.timedelta(minutes=18)))
 
         event = payload["selected_event"]
@@ -261,7 +261,7 @@ class InvestigationModelTest(unittest.TestCase):
 
     def test_incident_phases_show_healthy_before_degraded_during_recovered_after(self):
         rows = [self.row(0), self.row(1), self.row(2, p95=180, raw=True), self.row(3, p95=181, raw=True, sustained=True)]
-        rows.extend(self.row(minute) for minute in (4, 5, 12, 19))
+        rows.extend(self.row(minute) for minute in (4, 5, 9, 12, 16, 19))
 
         payload = self.build(rows)
         phases = payload["incident_phases"]
@@ -291,12 +291,12 @@ class InvestigationModelTest(unittest.TestCase):
         self.assertIn("Pre-incident comparison is limited.", before["limitations"])
         self.assertIn("Only 1 pre-incident", before["summary"])
 
-    def test_active_incident_has_no_after_phase_without_recovery(self):
+    def test_active_incident_reports_unverified_recovery_without_after_phase(self):
         payload = self.build([self.row(0), self.row(1, p95=180, raw=True), self.row(2, p95=181, raw=True, sustained=True)])
 
         self.assertEqual(payload["selected_event"]["lifecycle_state"], "active")
         self.assertNotIn("after", payload["incident_phases"])
-        self.assertIn("Recovery has not started.", payload["incident_record"]["narrative"])
+        self.assertIn("Recovery is unverified", payload["incident_record"]["narrative"])
 
     def test_recovery_candidate_phase_is_not_confirmed(self):
         payload = self.build([
@@ -351,7 +351,7 @@ class InvestigationModelTest(unittest.TestCase):
 
     def test_incident_replay_orders_supported_milestones(self):
         rows = [self.row(0), self.row(1), self.row(2, p95=180, raw=True), self.row(3, p95=181, raw=True, sustained=True)]
-        rows.extend(self.row(minute) for minute in (4, 5, 12, 19))
+        rows.extend(self.row(minute) for minute in (4, 5, 9, 12, 16, 19))
 
         payload = self.build(rows)
         milestones = payload["incident_replay"]["milestones"]
@@ -513,7 +513,7 @@ class InvestigationModelTest(unittest.TestCase):
 
     def test_sufficient_stable_window_completes_event(self):
         rows = [self.row(0, p95=180, raw=True), self.row(1, p95=181, raw=True, sustained=True)]
-        rows.extend(self.row(minute) for minute in (2, 3, 10, 17))
+        rows.extend(self.row(minute) for minute in (2, 3, 7, 10, 14, 17))
 
         payload = self.build(rows)
 
@@ -521,6 +521,41 @@ class InvestigationModelTest(unittest.TestCase):
         self.assertEqual(event["lifecycle_state"], "complete")
         self.assertIsNotNone(event["recovered_at"])
         self.assertEqual(payload["artifact_state"]["label"], "Completed investigation")
+
+    def test_healthy_peer_cannot_close_an_incident_for_missing_affected_probe(self):
+        affected = "45.90.30.134"
+        rows = [self.row(0, p95=181, raw=True, sustained=True)]
+        rows.extend(self.row(minute, host="45.90.28.134") for minute in range(1, 20))
+        payload = self.build(rows)
+
+        self.assertEqual(payload["selected_event"]["lifecycle_state"], "active")
+        self.assertIsNone(payload["selected_event"]["recovered_at"])
+        self.assertEqual(payload["recovery_progress"]["pending_targets"], [affected])
+        self.assertIsNone(payload["recovery_progress"]["remaining_stable_seconds"])
+        self.assertIn("Recovery is unverified", payload["incident_record"]["narrative"])
+
+    def test_affected_probe_gap_restarts_recovery_clock(self):
+        rows = [self.row(0, p95=181, raw=True, sustained=True), self.row(1), self.row(2)]
+        rows.extend(self.row(minute) for minute in range(17, 33))
+        waiting = self.build(rows[:-1])
+        self.assertEqual(waiting["selected_event"]["lifecycle_state"], "recovering")
+        self.assertEqual(waiting["recovery_progress"]["healthy_observation_seconds"], 14 * 60)
+        self.assertIsNone(waiting["selected_event"]["recovered_at"])
+        recovered = self.build(rows)
+        self.assertEqual(recovered["selected_event"]["recovered_at"], self.row(32)["ts"])
+
+    def test_all_affected_probes_must_cover_the_stable_window(self):
+        peer = "45.90.28.134"
+        rows = [self.row(0, p95=181, raw=True, sustained=True),
+                self.row(0, host=peer, p95=181, raw=True, sustained=True)]
+        rows.extend(self.row(minute) for minute in range(1, 21))
+        rows.extend(self.row(minute, host=peer) for minute in range(5, 20))
+        waiting = self.build(rows)
+        self.assertEqual(waiting["selected_event"]["lifecycle_state"], "recovering")
+        self.assertEqual(waiting["recovery_progress"]["observed_through"], self.row(19)["ts"])
+        self.assertEqual(waiting["recovery_progress"]["remaining_stable_seconds"], 60)
+        finished = self.build(rows + [self.row(20, host=peer)])
+        self.assertEqual(finished["selected_event"]["recovered_at"], self.row(20)["ts"])
 
     def test_automatic_investigation_copies_internet_conditions_context(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -566,7 +601,8 @@ class InvestigationModelTest(unittest.TestCase):
                     self.row(1, p95=181, raw=True, sustained=True),
                     self.row(2),
                     self.row(3),
-                    self.row(10),
+                    self.row(7),
+                    self.row(12),
                     self.row(17),
                 ])
 
@@ -596,7 +632,7 @@ class InvestigationModelTest(unittest.TestCase):
 
     def test_latest_active_event_selected_over_older_complete_event(self):
         rows = [self.row(0, p95=180, raw=True), self.row(1, p95=181, raw=True, sustained=True)]
-        rows.extend(self.row(minute) for minute in (2, 3, 17))
+        rows.extend(self.row(minute) for minute in (2, 3, 7, 12, 17))
         rows.extend([self.row(30, p95=182, raw=True), self.row(31, p95=183, raw=True, sustained=True)])
 
         payload = self.build(rows)
@@ -607,7 +643,7 @@ class InvestigationModelTest(unittest.TestCase):
 
     def test_completed_event_can_be_current_without_stale(self):
         rows = [self.row(0, p95=180, raw=True), self.row(1, p95=181, raw=True, sustained=True)]
-        rows.extend(self.row(minute) for minute in (2, 3, 17))
+        rows.extend(self.row(minute) for minute in (2, 3, 7, 12, 17))
         payload = self.build(rows)
 
         self.assertEqual(payload["selected_event"]["lifecycle_state"], "complete")
@@ -698,6 +734,8 @@ class InvestigationModelTest(unittest.TestCase):
             self.row(1, p95=181, raw=True, sustained=True),
             self.row(2),
             self.row(3),
+            self.row(7),
+            self.row(12),
             self.row(17),
         ], generated_minute=18)
 
@@ -734,7 +772,7 @@ class InvestigationModelTest(unittest.TestCase):
 
     def test_completed_snapshot_is_written_once_and_never_mutated(self):
         rows = [self.row(0, p95=180, raw=True), self.row(1, p95=181, raw=True, sustained=True)]
-        rows.extend(self.row(minute) for minute in (2, 3, 17))
+        rows.extend(self.row(minute) for minute in (2, 3, 7, 12, 17))
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -769,6 +807,8 @@ class InvestigationModelTest(unittest.TestCase):
             self.row(1, p95=181, raw=True, sustained=True),
             self.row(2),
             self.row(3),
+            self.row(7),
+            self.row(12),
             self.row(17),
         ]
         truncated_rows = full_rows[1:]
@@ -821,7 +861,7 @@ class InvestigationModelTest(unittest.TestCase):
 
     def test_snapshot_publication_leaves_complete_json_and_no_temp_files(self):
         rows = [self.row(0, p95=180, raw=True), self.row(1, p95=181, raw=True, sustained=True)]
-        rows.extend(self.row(minute) for minute in (2, 3, 17))
+        rows.extend(self.row(minute) for minute in (2, 3, 7, 12, 17))
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -840,7 +880,7 @@ class InvestigationModelTest(unittest.TestCase):
 
     def test_valid_existing_snapshot_is_never_replaced(self):
         rows = [self.row(0, p95=180, raw=True), self.row(1, p95=181, raw=True, sustained=True)]
-        rows.extend(self.row(minute) for minute in (2, 3, 17))
+        rows.extend(self.row(minute) for minute in (2, 3, 7, 12, 17))
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -863,7 +903,7 @@ class InvestigationModelTest(unittest.TestCase):
 
     def test_malformed_existing_snapshot_is_reported_and_not_overwritten(self):
         rows = [self.row(0, p95=180, raw=True), self.row(1, p95=181, raw=True, sustained=True)]
-        rows.extend(self.row(minute) for minute in (2, 3, 17))
+        rows.extend(self.row(minute) for minute in (2, 3, 7, 12, 17))
         event_id = "event-resolver-probe-2026-07-17t22-00-00z"
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -890,7 +930,7 @@ class InvestigationModelTest(unittest.TestCase):
 
     def test_valid_snapshots_still_catalog_when_malformed_snapshots_coexist(self):
         first_rows = [self.row(0, p95=180, raw=True), self.row(1, p95=181, raw=True, sustained=True)]
-        first_rows.extend(self.row(minute) for minute in (2, 3, 17))
+        first_rows.extend(self.row(minute) for minute in (2, 3, 7, 12, 17))
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -910,9 +950,9 @@ class InvestigationModelTest(unittest.TestCase):
 
     def test_catalog_orders_completed_events_newest_first(self):
         rows = [self.row(0, p95=180, raw=True), self.row(1, p95=181, raw=True, sustained=True)]
-        rows.extend(self.row(minute) for minute in (2, 3, 17))
+        rows.extend(self.row(minute) for minute in (2, 3, 7, 12, 17))
         rows.extend([self.row(30, p95=182, raw=True), self.row(31, p95=183, raw=True, sustained=True)])
-        rows.extend(self.row(minute) for minute in (32, 33, 47))
+        rows.extend(self.row(minute) for minute in (32, 33, 37, 42, 47))
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -974,7 +1014,7 @@ class InvestigationModelTest(unittest.TestCase):
 
     def test_active_event_does_not_replace_completed_snapshot_or_current_selection(self):
         completed_rows = [self.row(0, p95=180, raw=True), self.row(1, p95=181, raw=True, sustained=True)]
-        completed_rows.extend(self.row(minute) for minute in (2, 3, 17))
+        completed_rows.extend(self.row(minute) for minute in (2, 3, 7, 12, 17))
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1004,7 +1044,7 @@ class InvestigationModelTest(unittest.TestCase):
 
     def test_catalog_preserves_snapshots_when_completed_event_ages_out(self):
         completed_rows = [self.row(0, p95=180, raw=True), self.row(1, p95=181, raw=True, sustained=True)]
-        completed_rows.extend(self.row(minute) for minute in (2, 3, 17))
+        completed_rows.extend(self.row(minute) for minute in (2, 3, 7, 12, 17))
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1026,7 +1066,7 @@ class InvestigationModelTest(unittest.TestCase):
         import completed_history
 
         rows = [self.row(0, p95=180, raw=True), self.row(1, p95=181, raw=True, sustained=True)]
-        rows.extend(self.row(minute) for minute in (2, 3, 17))
+        rows.extend(self.row(minute) for minute in (2, 3, 7, 12, 17))
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             archive = root / "investigations"

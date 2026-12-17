@@ -586,6 +586,41 @@ def build_period(name, samples, state=None, label=None, summary=None):
     }
 
 
+# The collector normally samples every 30 seconds. Do not credit a gap
+# longer than the pipeline's five-minute freshness budget as healthy time.
+RECOVERY_MAX_SAMPLE_GAP = dt.timedelta(minutes=5)
+
+
+def update_recovery_evidence(event, evidence, as_of):
+    for host in list(evidence):
+        if as_of - evidence[host]["latest"] > RECOVERY_MAX_SAMPLE_GAP:
+            del evidence[host]
+    affected = event["affected_targets"]
+    missing = sorted(affected - evidence.keys())
+    event["recovery_pending_targets"] = missing
+    event["recovery_probe_evidence"] = {
+        host: {
+            "first_healthy_at": iso(run["first"]),
+            "latest_healthy_at": iso(run["latest"]),
+            "healthy_sample_count": run["count"],
+        }
+        for host, run in sorted(evidence.items())
+    }
+    if missing:
+        event["recovery_candidate_at"] = None
+        event["recovery_started_at"] = None
+        event["recovery_observed_through"] = None
+        return False
+    candidate = max(run["first"] for run in evidence.values())
+    observed_through = min(run["latest"] for run in evidence.values())
+    event["recovery_candidate_at"] = candidate
+    event["recovery_observed_through"] = observed_through
+    persistent = all(run["count"] >= RECOVERY_HEALTHY_PERSISTENCE for run in evidence.values())
+    event["recovery_started_at"] = candidate if persistent and observed_through >= candidate else None
+    return bool(event["recovery_started_at"] is not None and
+                observed_through - candidate >= dt.timedelta(minutes=RECOVERY_STABLE_WINDOW_MINUTES))
+
+
 def detect_events(samples, telemetry_latest_at=None):
     events = []
     secondary = []
@@ -593,7 +628,7 @@ def detect_events(samples, telemetry_latest_at=None):
     for target_class in sorted({sample["target_class"] for sample in wan}):
         rows = sorted([sample for sample in wan if sample["target_class"] == target_class], key=lambda item: (item["t"], item["host"]))
         current = None
-        healthy_run = 0
+        recovery_evidence = {}
         for sample in rows:
             incident_bad = bool(sample.get("raw_bad") and event_sample_is_incident_eligible(sample))
             if incident_bad:
@@ -603,7 +638,7 @@ def detect_events(samples, telemetry_latest_at=None):
                 current["recovery_candidate_at"] = None
                 current["recovery_started_at"] = None
                 current["recovered_at"] = None
-                healthy_run = 0
+                recovery_evidence.clear()
                 current["affected_targets"].add(sample["host"])
                 current["raw_bad_count"] += 1
                 current["sustained_bad_count"] += 1 if sample.get("sustained_bad") else 0
@@ -619,30 +654,33 @@ def detect_events(samples, telemetry_latest_at=None):
             if current.get("confirmed_at") is None:
                 secondary.append(secondary_context(current))
                 current = None
-                healthy_run = 0
+                recovery_evidence.clear()
                 continue
-            if current.get("recovery_candidate_at") is None:
-                current["recovery_candidate_at"] = sample["t"]
-                healthy_run = 1
-            else:
-                healthy_run += 1
-            if sample.get("adaptive_recovery_candidate"):
-                current["adaptive_recovery"] = True
-                current["baseline_transition"] = sample.get("adaptive_suppression_reason") or "established_degraded_baseline"
-            if healthy_run >= RECOVERY_HEALTHY_PERSISTENCE and current.get("recovery_started_at") is None:
-                current["recovery_started_at"] = current["recovery_candidate_at"]
-            if current.get("recovery_started_at") is not None:
-                stable_for = sample["t"] - current["recovery_started_at"]
-                if stable_for >= dt.timedelta(minutes=RECOVERY_STABLE_WINDOW_MINUTES):
-                    current["recovered_at"] = sample["t"]
-                    current["lifecycle_state"] = "complete"
-                    events.append(current)
-                    current = None
-                    healthy_run = 0
+            host = sample["host"]
+            if host in current["affected_targets"]:
+                if sample.get("raw_bad") and not sample.get("adaptive_recovery_candidate"):
+                    recovery_evidence.pop(host, None)
+                else:
+                    run = recovery_evidence.get(host)
+                    if run is None or sample["t"] - run["latest"] > RECOVERY_MAX_SAMPLE_GAP:
+                        recovery_evidence[host] = {"first": sample["t"], "latest": sample["t"], "count": 1}
+                    elif sample["t"] > run["latest"]:
+                        run["latest"] = sample["t"]
+                        run["count"] += 1
+                    if sample.get("adaptive_recovery_candidate"):
+                        current["adaptive_recovery"] = True
+                        current["baseline_transition"] = sample.get("adaptive_suppression_reason") or "established_degraded_baseline"
+            if update_recovery_evidence(current, recovery_evidence, sample["t"]):
+                current["recovered_at"] = sample["t"]
+                current["lifecycle_state"] = "complete"
+                events.append(current)
+                current = None
+                recovery_evidence.clear()
         if current is not None:
             if current.get("confirmed_at") is None:
                 secondary.append(secondary_context(current))
             else:
+                update_recovery_evidence(current, recovery_evidence, telemetry_latest_at or rows[-1]["t"])
                 current["lifecycle_state"] = "recovering" if current.get("recovery_started_at") else "active"
                 events.append(current)
     for event in events:
@@ -718,6 +756,9 @@ def public_event(event, telemetry_latest_at):
         "recovery_started_at": iso(event.get("recovery_started_at")),
         "recovered_at": iso(event.get("recovered_at")),
         "affected_targets": affected,
+        "recovery_pending_targets": event.get("recovery_pending_targets", affected),
+        "recovery_probe_evidence": event.get("recovery_probe_evidence", {}),
+        "recovery_observed_through": iso(event.get("recovery_observed_through")),
         "severity": severity_for_event(event),
         "confidence": "high" if event.get("sustained_bad_count", 0) >= WAN_BAD_PERSISTENCE else "medium",
         "selection_reason": event.get("selection_reason"),
@@ -941,7 +982,7 @@ def seconds_between(start, end):
     return int(max((end - start).total_seconds(), 0))
 
 
-def recovery_progress(selected_event, samples, telemetry_latest_at):
+def recovery_progress(selected_event):
     if not selected_event:
         return {
             "available": False,
@@ -952,26 +993,20 @@ def recovery_progress(selected_event, samples, telemetry_latest_at):
             "remaining_stable_seconds": None,
             "healthy_persistence_satisfied": False,
         }
-    target_class = selected_event.get("target_class")
-    last_anomaly = parse_ts(selected_event.get("last_anomalous_at"))
     candidate = parse_ts(selected_event.get("recovery_candidate_at"))
-    healthy_samples = [
-        sample for sample in samples
-        if sample.get("kind") == "wan"
-        and sample.get("target_class") == target_class
-        and last_anomaly is not None
-        and sample["t"] > last_anomaly
-        and not sample.get("raw_bad")
-    ]
-    observed_seconds = seconds_between(candidate, telemetry_latest_at) if candidate else 0
+    observed_through = parse_ts(selected_event.get("recovery_observed_through"))
+    evidence = selected_event.get("recovery_probe_evidence", {})
+    observed_seconds = seconds_between(candidate, observed_through) if candidate else 0
     required_seconds = RECOVERY_STABLE_WINDOW_MINUTES * 60
     return {
         "available": candidate is not None,
-        "healthy_samples_since_last_anomaly": len(healthy_samples),
+        "healthy_samples_since_last_anomaly": sum(run["healthy_sample_count"] for run in evidence.values()),
+        "pending_targets": selected_event.get("recovery_pending_targets", []),
+        "observed_through": iso(observed_through),
         "recovery_candidate_at": iso(candidate),
         "healthy_observation_seconds": observed_seconds,
         "required_stable_seconds": required_seconds,
-        "remaining_stable_seconds": max(required_seconds - observed_seconds, 0) if observed_seconds is not None else None,
+        "remaining_stable_seconds": max(required_seconds - observed_seconds, 0) if candidate and observed_seconds is not None else None,
         "healthy_persistence_satisfied": selected_event.get("recovery_started_at") is not None,
     }
 
@@ -1004,6 +1039,12 @@ def operational_state(selected_event, recovery):
             "recommendation": "Continue normal observation unless a new sustained event appears.",
         }
     state = selected_event.get("lifecycle_state")
+    if state == "active" and (recovery or {}).get("pending_targets"):
+        return {
+            "state": "active",
+            "label": "Recovery is unverified: one or more affected probes lack recent recovery evidence.",
+            "recommendation": "Check the affected probes; comparison probes cannot confirm their recovery.",
+        }
     if state == "active":
         return {
             "state": "active",
@@ -1520,7 +1561,11 @@ def incident_record(selected_event, windows, scope, recovery, attribution, healt
         if healthy_comparisons else "Healthy comparison evidence was limited."
     )
     during_sentence = during.get("headline") or "During-incident evidence is unavailable."
-    after_sentence = after.get("headline") if after else "Recovery has not started."
+    after_sentence = (
+        after.get("headline") if after else
+        operational_state(selected_event, recovery)["label"] if (recovery or {}).get("pending_targets")
+        else "Recovery has not started."
+    )
     likely_sentence = f"The issue appears most consistent with {likely.lower()}." if likely else "The likely issue is not yet localized from available evidence."
     narrative = " ".join([
         first_sentence,
@@ -1530,7 +1575,7 @@ def incident_record(selected_event, windows, scope, recovery, attribution, healt
         incident_impact_text(health_dimensions) + ".",
         likely_sentence,
         after_sentence,
-        lifecycle_story(status),
+        lifecycle_story(status) if not (recovery or {}).get("pending_targets") else "The incident remains open.",
     ])
     return {
         "incident_id": selected_event.get("id") if selected_event else "incident-no-sustained-event",
@@ -1879,7 +1924,7 @@ def build_automatic_investigation(
     evidence_latest_at = parse_ts(selected["evidence_latest_at"]) if selected else telemetry_latest_at
     periods = legacy_periods(samples, windows)
     timeline = timeline_rows(windows, selected)
-    recovery = recovery_progress(selected, samples, telemetry_latest_at)
+    recovery = recovery_progress(selected)
     scope = scope_impact(selected, windows, periods)
     buckets = bucket_rollup(periods)
     observations = observation_references(observations_projection)

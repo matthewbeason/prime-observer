@@ -102,6 +102,13 @@ historical payload under `viz/investigations/`. Existing snapshot paths are neve
 rewritten, renamed, merged, or deleted. The catalog is rebuilt from the immutable
 files already present on disk, so completed history survives telemetry aging out.
 
+Recovery requires evidence from every affected probe, not merely a healthy
+comparison probe in the same class. Each affected probe must establish healthy
+persistence and contribute to the shared 15-minute recovery window. A gap
+longer than five minutes resets that probe's recovery evidence. Until the
+affected probes provide fresh evidence through the full window, the incident
+remains open; missing telemetry does not prove continued degradation or recovery.
+
 Completed snapshots are atomically published write-once artifacts. The producer
 serializes the complete deterministic JSON payload first, writes and fsyncs a
 same-directory temporary file where practical, then publishes it only if the
