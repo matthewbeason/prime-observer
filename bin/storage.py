@@ -1327,15 +1327,18 @@ def replication_status(
         pass
     result = {
         "status": "not_attempted",
-        "replication_directory": str(target.resolve()),
+        "replication_directory": str(target.absolute()),
         "last_attempt_at": None,
         "last_result": None,
         "latest_replicated_backup": None,
         **state,
     }
-    if result["status"] == "not_attempted" and not target.exists():
-        result["status"] = "unavailable"
-        result["last_result"] = "iCloud replication destination is unavailable"
+    if result["status"] == "not_attempted":
+        try:
+            target.stat()
+        except OSError as exc:
+            result["status"] = _replication_failure_status(exc)
+            result["last_result"] = "iCloud replication destination is unavailable"
     if result["status"] == "healthy":
         local_backups = list_backups(local)
         latest_local_hash = local_backups[0].get("sha256") if local_backups else None

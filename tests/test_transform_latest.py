@@ -51,6 +51,11 @@ class TransformLatestTest(unittest.TestCase):
         self.module.OPERATOR_IMPACT_FEEDBACK_IN = self.viz_dir / "operator_impact_feedback.json"
         self.module.INTERNET_CONDITIONS_IN = self.viz_dir / "internet_conditions.json"
         self.module.APS_POWER_CONTEXT_IN = self.viz_dir / "aps_power_context.json"
+        refresh_mesh_context = self.module.refresh_mesh_context
+        self.module.refresh_mesh_context = lambda *args, **kwargs: refresh_mesh_context(
+            *args, **kwargs, environ={}, project_root=Path(self.tmp.name),
+            config_path=Path(self.tmp.name) / ".env.mesh",
+        )
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -459,6 +464,29 @@ class TransformLatestTest(unittest.TestCase):
         self.assertEqual(episodes[0]["state"]["status"], "sustained_degradation")
         self.assertEqual(episodes[0]["interval"]["start"], attribution["incidents"][0]["start"])
         self.assertEqual(episodes[0]["interval"]["end"], attribution["incidents"][0]["end"])
+
+    def test_main_associates_fresh_feedback_with_selected_lifecycle_incident(self):
+        now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+        start = now - dt.timedelta(minutes=2)
+        self.write_rows([
+            self.telemetry_row((start + dt.timedelta(seconds=30 * i)).isoformat(), "1.1.1.1", 180)
+            for i in range(4)
+        ])
+        incident_id = self.module.event_id("internet_probe", start)
+        self.module.OPERATOR_IMPACT_FEEDBACK_IN.write_text(json.dumps({
+            "incident_id": incident_id,
+            "observed_at": now.isoformat(),
+            "impact_state": "major_disruption",
+        }))
+
+        self.run_main_capturing_output()
+
+        investigation = json.loads(self.module.INVESTIGATION_OUT.read_text())
+        dashboard = json.loads(self.module.DASHBOARD_HEALTH_OUT.read_text())
+        self.assertEqual(investigation["selected_event"]["id"], incident_id)
+        feedback = dashboard["health_dimensions"]["operator_impact_feedback"]
+        self.assertTrue(feedback["is_current"])
+        self.assertEqual(feedback["association"], "current_incident")
 
     def test_main_adds_turbulence_episode_observation_without_changing_legacy_exports(self):
         now = dt.datetime.now(dt.timezone.utc).replace(second=0, microsecond=0)

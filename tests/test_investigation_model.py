@@ -1048,6 +1048,11 @@ class InvestigationModelTest(unittest.TestCase):
             self.assertEqual(result["snapshots_written"], [])
             self.assertEqual(result["catalog"], expected["catalog"])
             self.assertEqual(result["canonical_snapshots"], expected["canonical_snapshots"])
+            catalog_only = self.module.write_completed_investigation_history(
+                **args, include_canonical_snapshots=False,
+            )
+            self.assertEqual(catalog_only["catalog"], expected["catalog"])
+            self.assertEqual(catalog_only["canonical_snapshots"], [])
             self.assertEqual(malformed.read_text(), "{bad json")
 
     def test_archive_change_during_history_processing_refreshes_projection(self):

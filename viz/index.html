@@ -4,22 +4,18 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Prime Observer</title>
+  <script src="./theme.js"></script>
+  <link rel="stylesheet" href="./incident-inspector.css">
+  <link rel="stylesheet" href="./theme.css" />
   <style>
-    :root{
-      --bg:#ece7df; --bg-wash:#f7f3ed; --card:rgba(251,248,243,.72); --card-solid:#fbf8f3; --card-strong:rgba(255,252,247,.86);
-      --chart:rgba(255,251,246,.84); --border:rgba(112,97,78,.16); --border-strong:rgba(112,97,78,.26); --muted:#6d665d; --muted-strong:#50493f; --ink:#171512;
-      --fiber:#2d6f91; --tmobile:#985140; --ok:#2e784c; --watch:#996914; --risk:#a34632; --focus:#2d6f91;
-      --shadow-soft:0 18px 48px rgba(41,34,26,.08); --shadow-card:0 8px 24px rgba(56,46,35,.08), inset 0 1px 0 rgba(255,255,255,.45);
-      --radius:22px;
-    }
     *{box-sizing:border-box;}
     body{
       font-family:"SF Pro Text","Segoe UI Variable Text","Inter Tight","Inter",system-ui,-apple-system,sans-serif;
       margin:0; min-height:100vh; padding:32px 24px 48px;
       overflow-x:hidden;
       background:
-        radial-gradient(circle at top left, rgba(255,255,255,.72), transparent 34%),
-        radial-gradient(circle at top right, rgba(182,201,214,.22), transparent 28%),
+        radial-gradient(circle at top left, var(--page-glow), transparent 34%),
+        radial-gradient(circle at top right, var(--page-accent-glow), transparent 28%),
         linear-gradient(180deg, var(--bg-wash) 0%, var(--bg) 100%);
       color:var(--ink);
     }
@@ -31,9 +27,9 @@
     #status{
       color:var(--muted); margin:12px 0 22px; font-size:13px; line-height:1.5;
       padding:12px 14px; border:1px solid var(--border); border-radius:18px;
-      background:rgba(255,255,255,.46); width:fit-content; min-width:220px;
+      background:var(--surface-status); width:fit-content; min-width:220px;
       backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
-      box-shadow:inset 0 1px 0 rgba(255,255,255,.55);
+      box-shadow:inset 0 1px 0 var(--inset-highlight);
     }
     .status-line{
       display:flex;
@@ -64,27 +60,27 @@
     .dashboard-overview .card.compact{flex:1 1 200px;}
     .mobile-only{display:none;}
     .card{
-      background:var(--card); padding:16px 18px; border:1px solid var(--border); border-radius:var(--radius); min-width:210px;
+      background:var(--surface); padding:16px 18px; border:1px solid var(--border); border-radius:22px; min-width:210px;
       box-shadow:var(--shadow-card); backdrop-filter:blur(22px); -webkit-backdrop-filter:blur(22px);
     }
     .card h4{margin:0 0 10px;font-size:12px;font-weight:780;color:var(--muted-strong);display:flex;justify-content:space-between;align-items:center;letter-spacing:.04em;text-transform:uppercase;}
     .card.compact{min-width:180px;padding:15px 16px;}
-    .card.accent-ok{border-color:rgba(46,120,76,.20); box-shadow:var(--shadow-card), inset 0 0 0 1px rgba(46,120,76,.08);}
-    .card.accent-watch{border-color:rgba(153,105,20,.22); box-shadow:var(--shadow-card), inset 0 0 0 1px rgba(153,105,20,.08);}
-    .card.accent-risk{border-color:rgba(163,70,50,.22); box-shadow:var(--shadow-card), inset 0 0 0 1px rgba(163,70,50,.08);}
-    .card.accent-neutral{border-color:rgba(93,104,116,.20); box-shadow:var(--shadow-card), inset 0 0 0 1px rgba(93,104,116,.06);}
-    .card.egg-glow{box-shadow:0 0 0 2px rgba(154,106,22,.10), 0 8px 24px rgba(64,54,40,.08);}
+    .card.accent-ok{border-color:var(--ok-border);}
+    .card.accent-watch{border-color:var(--watch-border);}
+    .card.accent-risk{border-color:var(--risk-border);}
+    .card.accent-neutral{border-color:var(--border-strong);}
+    .card.egg-glow{box-shadow:0 0 0 2px var(--watch-border), var(--shadow-card);}
     .pill{
-      display:inline-flex; align-items:center; gap:6px; font-size:11px; color:#312c26;
-      background:linear-gradient(180deg, rgba(255,255,255,.72), rgba(241,235,227,.72));
-      border:1px solid rgba(112,97,78,.18); padding:4px 10px; border-radius:999px;
-      box-shadow:inset 0 1px 0 rgba(255,255,255,.6);
+      display:inline-flex; align-items:center; gap:6px; font-size:11px; color:var(--muted-strong);
+      background:var(--control);
+      border:1px solid var(--border); padding:4px 10px; border-radius:999px;
+      box-shadow:inset 0 1px 0 var(--inset-highlight);
     }
-    .pill.ok{color:var(--ok);border-color:rgba(46,120,76,.24);background:linear-gradient(180deg, rgba(245,251,247,.9), rgba(236,247,241,.86));}
-    .pill.watch{color:var(--watch);border-color:rgba(153,105,20,.24);background:linear-gradient(180deg, rgba(252,249,240,.94), rgba(247,241,221,.88));}
-    .pill.risk{color:var(--risk);border-color:rgba(163,70,50,.24);background:linear-gradient(180deg, rgba(253,246,243,.94), rgba(248,233,228,.88));}
-    .pill.info{color:var(--fiber);border-color:rgba(45,111,145,.22);background:linear-gradient(180deg, rgba(244,249,252,.94), rgba(233,242,248,.88));}
-    .pill.neutral{color:var(--muted);border-color:rgba(109,102,93,.18);background:linear-gradient(180deg, rgba(248,246,243,.94), rgba(239,234,228,.88));}
+    .pill.ok{color:var(--ok);border-color:var(--ok-border);background:var(--ok-bg);}
+    .pill.watch{color:var(--watch);border-color:var(--watch-border);background:var(--watch-bg);}
+    .pill.risk{color:var(--risk);border-color:var(--risk-border);background:var(--risk-bg);}
+    .pill.info{color:var(--accent);border-color:var(--accent-border);background:var(--accent-bg);}
+    .pill.neutral{color:var(--muted);border-color:var(--border);background:var(--muted-bg);}
     .small{font-size:12px;color:var(--muted);line-height:1.5;}
     .value{font-size:28px;font-weight:800;margin-top:4px;letter-spacing:-0.03em;}
     .value.ok{color:var(--ok);}
@@ -94,29 +90,35 @@
     .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono",monospace;}
     svg{
       display:block; width:100%; max-width:100%; height:auto; background:var(--chart); border:1px solid var(--border);
-      border-radius:20px; margin-top:0; box-shadow:inset 0 1px 0 rgba(255,255,255,.65);
+      border-radius:20px; margin-top:0; box-shadow:inset 0 1px 0 var(--inset-highlight);
     }
     .section-title{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;flex-wrap:wrap;margin:0 0 14px;}
     .legend{font-size:12px;color:var(--muted);line-height:1.55;max-width:760px;}
+    .legend-swatch{
+      display:inline-block;width:.8em;height:.8em;margin-right:.25em;
+      border-radius:2px;background:var(--swatch);
+    }
+    .legend-swatch.sustained{--swatch:var(--chart-sustained);}
+    .legend-swatch.turbulence{--swatch:var(--chart-turbulence);}
     .subtitle{font-size:14px;color:var(--muted);margin:0;letter-spacing:.01em;line-height:1.5;}
     .header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:6px;}
     .titleblock{display:flex;flex-direction:column;gap:6px;}
     .badges{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
     .badge{
-      font-size:11px;color:#2f2a24;background:linear-gradient(180deg, rgba(255,255,255,.78), rgba(242,236,229,.82));border:1px solid var(--border);
+      font-size:11px;color:var(--muted-strong);background:var(--control);border:1px solid var(--border);
       padding:5px 11px;border-radius:999px;white-space:nowrap;backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
-      box-shadow:inset 0 1px 0 rgba(255,255,255,.62), 0 6px 18px rgba(64,54,40,.06);
+      box-shadow:var(--shadow-card);
     }
     a.badge{
       text-decoration:none;
       cursor:pointer;
     }
-    a.badge:hover{border-color:var(--border-strong);background:linear-gradient(180deg, rgba(255,255,255,.86), rgba(247,243,236,.92));}
+    a.badge:hover{border-color:var(--border-strong);background:var(--control-hover);}
     a.badge:focus-visible{
-      outline:2px solid rgba(45,111,145,.70);
+      outline:2px solid var(--accent);
       outline-offset:3px;
     }
-    .badge.egg-glow{box-shadow:0 0 0 2px rgba(43,111,146,.12), 0 6px 18px rgba(64,54,40,.08);}
+    .badge.egg-glow{box-shadow:0 0 0 2px var(--accent-border), var(--shadow-card);}
     .badge strong{font-weight:800;}
     .hmeta{display:flex;gap:6px;align-items:center;}
     .subtle{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;}
@@ -151,9 +153,9 @@
       border-radius:5px;
       display:inline-block;
     }
-    .time-note.ok{color:var(--ok);background:rgba(60,160,80,.08);}
-    .time-note.watch{color:var(--watch);background:rgba(200,140,0,.09);}
-    .time-note.neutral{color:var(--muted-strong);background:rgba(0,0,0,.04);}
+    .time-note.ok{color:var(--ok);background:var(--ok-bg);}
+    .time-note.watch{color:var(--watch);background:var(--watch-bg);}
+    .time-note.neutral{color:var(--muted-strong);background:var(--muted-bg);}
     .dns-domain-pair{
       grid-template-columns:minmax(0, 110px) minmax(0, 1fr);
       align-items:start;
@@ -195,7 +197,7 @@
     }
     .dns-domain-detail-line > *{min-width:0;}
     .metric-pair .metric-value.neutral{color:var(--muted-strong);}
-    .metric-pair .metric-value.info{color:var(--fiber);}
+    .metric-pair .metric-value.info{color:var(--accent);}
     .status-summary{
       font-size:13px;
       line-height:1.45;
@@ -215,9 +217,9 @@
     }
     .micro-segment{
       min-width:0;
-      border:1px solid rgba(112,97,78,.14);
+      border:1px solid var(--border-subtle);
       border-radius:12px;
-      background:rgba(255,255,255,.42);
+      background:var(--surface-inset);
       padding:6px 7px;
     }
     .micro-segment-label{
@@ -247,7 +249,7 @@
       height:4px;
       margin-top:5px;
       border-radius:999px;
-      background:rgba(112,97,78,.12);
+      background:var(--border);
       overflow:hidden;
     }
     .micro-fill{
@@ -255,7 +257,7 @@
       height:100%;
       width:0;
       border-radius:999px;
-      background:var(--fiber);
+      background:var(--accent);
     }
     .micro-fill.ok{background:var(--ok);}
     .micro-fill.watch{background:var(--watch);}
@@ -270,20 +272,20 @@
       gap:6px;
       padding:4px 9px;
       border-radius:999px;
-      border:1px solid rgba(112,97,78,.16);
-      background:rgba(255,255,255,.55);
+      border:1px solid var(--border);
+      background:var(--surface-inset);
       font-size:11px;
       line-height:1.2;
       color:var(--muted-strong);
     }
-    .chip.ok{border-color:rgba(46,120,76,.22);color:var(--ok);background:rgba(236,247,241,.75);}
-    .chip.watch{border-color:rgba(153,105,20,.22);color:var(--watch);background:rgba(247,241,221,.78);}
-    .chip.risk{border-color:rgba(163,70,50,.22);color:var(--risk);background:rgba(248,233,228,.80);}
-    .chip.neutral{border-color:rgba(112,97,78,.16);color:var(--muted);background:rgba(244,240,235,.75);}
-    .chip.info{border-color:rgba(45,111,145,.18);color:var(--fiber);background:rgba(233,242,248,.76);}
+    .chip.ok{border-color:var(--ok-border);color:var(--ok);background:var(--ok-bg);}
+    .chip.watch{border-color:var(--watch-border);color:var(--watch);background:var(--watch-bg);}
+    .chip.risk{border-color:var(--risk-border);color:var(--risk);background:var(--risk-bg);}
+    .chip.neutral{border-color:var(--border);color:var(--muted);background:var(--muted-bg);}
+    .chip.info{border-color:var(--accent-border);color:var(--accent);background:var(--accent-bg);}
     .card-disclosure{
       margin-top:10px;
-      border-top:1px solid rgba(112,97,78,.12);
+      border-top:1px solid var(--border-subtle);
       padding-top:10px;
     }
     .card-disclosure summary{
@@ -312,7 +314,7 @@
     .operator-summary{font-size:17px;line-height:1.5;color:var(--ink);font-weight:700;max-width:980px;}
     .operator-detail{display:grid;gap:7px;margin-top:12px;color:var(--muted-strong);font-size:13px;line-height:1.5;}
     .operator-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:14px;}
-    .operator-fact{padding-top:10px;border-top:1px solid rgba(112,97,78,.10);}
+    .operator-fact{padding-top:10px;border-top:1px solid var(--border-subtle);}
     .operator-fact:first-child{border-top:0;padding-top:0;}
     .operator-fact .label{font-size:10px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:750;}
     .operator-fact .metric-value{font-size:14px;line-height:1.45;color:var(--ink);font-weight:760;margin-top:3px;}
@@ -323,13 +325,13 @@
     .legacy-disclosure{font-size:12px;line-height:1.5;color:var(--muted);margin-top:8px;}
     .supporting-context{margin-top:18px;}
     .supporting-context > summary{font-weight:800;color:var(--muted-strong);}
-    .health-table{font-size:11px;background:rgba(255,255,255,.26);border-radius:16px;overflow:hidden;}
-    .health-table th{font-size:11px;color:var(--muted);font-weight:750;background:rgba(245,239,231,.88);}
+    .health-table{font-size:11px;background:var(--surface-inset);border-radius:16px;overflow:hidden;}
+    .health-table th{font-size:11px;color:var(--muted);font-weight:750;background:var(--surface-header);}
     .health-table td{padding:8px 7px;}
-    .health-table .metric-strong{font-weight:750;color:#222;}
+    .health-table .metric-strong{font-weight:750;color:var(--ink);}
     .egg-message{
-      display:none;margin-top:8px;padding:6px 8px;border:1px solid rgba(154,106,22,.22);
-      border-radius:12px;background:rgba(247,242,232,.92);color:#5d4f3a;font-size:12px;line-height:1.45;
+      display:none;margin-top:8px;padding:6px 8px;border:1px solid var(--watch-border);
+      border-radius:12px;background:var(--watch-bg);color:var(--muted-strong);font-size:12px;line-height:1.45;
     }
     .egg-message.on{display:block;}
     .header-egg{margin-top:6px;max-width:420px;}
@@ -342,17 +344,16 @@
       flex:1 1 320px;
     }
     .viz-panel{
-      background:var(--card); border:1px solid var(--border); border-radius:28px; padding:18px 18px 16px;
+      background:var(--surface); border:1px solid var(--border); border-radius:28px; padding:18px 18px 16px;
       min-width:0;
       box-shadow:var(--shadow-soft); backdrop-filter:blur(24px); -webkit-backdrop-filter:blur(24px);
     }
     .viz-panel.primary{
-      background:linear-gradient(180deg, rgba(255,252,247,.82), rgba(249,244,237,.76));
-      border-color:rgba(112,97,78,.18);
+      background:linear-gradient(180deg, var(--surface-raised), var(--surface));
+      border-color:var(--border);
     }
     .viz-panel.primary.has-selection{
-      border-color:rgba(45,111,145,.28);
-      box-shadow:var(--shadow-soft), inset 0 0 0 1px rgba(45,111,145,.08);
+      border-color:var(--accent-border);
     }
     .panel-kicker{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:8px;}
     .panel-footer{margin-top:12px;color:var(--muted);font-size:12px;line-height:1.5;}
@@ -373,7 +374,7 @@
       appearance:none;
       border:1px solid var(--border);
       border-radius:999px;
-      background:linear-gradient(180deg, rgba(255,255,255,.78), rgba(242,236,229,.82));
+      background:var(--control);
       color:var(--ink);
       cursor:pointer;
       font:inherit;
@@ -381,11 +382,11 @@
       min-height:40px;
       padding:7px 12px;
       text-decoration:none;
-      box-shadow:inset 0 1px 0 rgba(255,255,255,.62);
+      box-shadow:inset 0 1px 0 var(--inset-highlight);
     }
     .button-link:hover{border-color:var(--border-strong);}
     .button-link:focus-visible{
-      outline:2px solid rgba(45,111,145,.70);
+      outline:2px solid var(--accent);
       outline-offset:2px;
     }
     .button-link[hidden],
@@ -395,7 +396,7 @@
     }
     summary:focus-visible,
     svg [role="button"]:focus-visible{
-      outline:2px solid rgba(45,111,145,.70);
+      outline:2px solid var(--accent);
       outline-offset:3px;
     }
     .heatmap-scroll{
@@ -416,11 +417,11 @@
     .selected-bucket-grid{grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));}
     .mobile-state-grid{grid-template-columns:repeat(2, minmax(0, 1fr));}
     .detail-chip{
-      background:rgba(255,255,255,.52);
+      background:var(--surface-inset);
       border:1px solid var(--border);
       border-radius:18px;
       padding:12px 13px;
-      box-shadow:inset 0 1px 0 rgba(255,255,255,.55);
+      box-shadow:inset 0 1px 0 var(--inset-highlight);
     }
     .detail-chip h4,
     .mobile-state-card h4{
@@ -454,18 +455,18 @@
       overflow-wrap:anywhere;
     }
     .mobile-state-card{
-      background:rgba(255,255,255,.52);
+      background:var(--surface-inset);
       border:1px solid var(--border);
       border-radius:18px;
       padding:13px;
-      box-shadow:inset 0 1px 0 rgba(255,255,255,.55);
+      box-shadow:inset 0 1px 0 var(--inset-highlight);
       min-width:0;
     }
     .mobile-state-card.span-2{grid-column:1 / -1;}
     .mobile-secondary-details{
       border:1px solid var(--border);
       border-radius:22px;
-      background:rgba(255,255,255,.40);
+      background:var(--surface-inset);
       box-shadow:var(--shadow-card);
     }
     .mobile-secondary-details summary{
@@ -485,7 +486,7 @@
       padding:0 14px 14px;
     }
     .mobile-secondary-card{
-      background:rgba(255,255,255,.52);
+      background:var(--surface-inset);
       border:1px solid var(--border);
       border-radius:18px;
       padding:12px 13px;
@@ -516,8 +517,8 @@
     }
     .tip{
       position:fixed; pointer-events:none; z-index:10;
-      background:rgba(255,252,247,.80); border:1px solid rgba(112,97,78,.18); border-radius:18px;
-      padding:12px 13px; box-shadow:0 18px 42px rgba(46,39,31,0.16), inset 0 1px 0 rgba(255,255,255,.62);
+      background:var(--surface-tooltip); border:1px solid var(--border); border-radius:18px;
+      padding:12px 13px; box-shadow:var(--shadow-tooltip);
       backdrop-filter:blur(22px); -webkit-backdrop-filter:blur(22px);
       font-size:12px; color:var(--ink); line-height:1.45; max-width:340px;
       opacity:0; transform:translateY(6px);
@@ -526,17 +527,17 @@
     .tip.on{opacity:1; transform:translateY(0);}
     .tip .t{color:var(--muted);font-size:11px;margin-bottom:8px;text-transform:uppercase;letter-spacing:.06em;}
     .tip .headline{font-size:13px;font-weight:780;margin-bottom:6px;letter-spacing:-0.01em;}
-    .tip .section{margin-top:8px;padding-top:8px;border-top:1px solid rgba(112,97,78,.12);}
+    .tip .section{margin-top:8px;padding-top:8px;border-top:1px solid var(--border-subtle);}
     .tip .section:first-of-type{margin-top:0;padding-top:0;border-top:0;}
     .tip .list-line{color:var(--muted-strong);margin-top:2px;}
     .tip .muted{color:var(--muted);}
     .tip .strong{font-weight:760;}
     table{border-collapse:collapse;width:100%;font-size:12px;}
     th,td{border-bottom:1px solid var(--border);padding:8px 6px;text-align:left;vertical-align:top;}
-    th{color:#34302a;font-weight:800;background:rgba(245,239,231,.88);}
-    .tag{display:inline-block;font-size:11px;padding:3px 8px;border-radius:999px;border:1px solid var(--border);background:rgba(255,252,247,.9);}
-    .tag.fiber{border-color:rgba(31,119,180,.35);}
-    .tag.tmobile{border-color:rgba(221,51,51,.35);}
+    th{color:var(--muted-strong);font-weight:800;background:var(--surface-header);}
+    .tag{display:inline-block;font-size:11px;padding:3px 8px;border-radius:999px;border:1px solid var(--border);background:var(--surface-raised);}
+    .tag.fiber{border-color:var(--accent-border);}
+    .tag.tmobile{border-color:var(--risk-border);}
     @media (max-width: 900px){
       body{padding:22px 14px 34px;}
       h1{font-size:26px;}
@@ -593,8 +594,15 @@
       <div class="egg-message header-egg" id="seldonMessage">Potential Seldon Crisis detected.</div>
     </div>
     <div class="badges">
-      <a class="badge" id="historicalEvidenceBadge" href="./investigate.html?view=current">Open current incident</a>
+      <a class="badge" id="historicalEvidenceBadge" href="./index.html?view=current">Open current incident</a>
       <span class="badge" id="buildBadge">Build <strong id="buildTag">v0.10.0</strong></span>
+      <label class="theme-control" hidden>Theme
+        <select id="themePreference">
+          <option value="auto">Auto</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
     </div>
   </div>
 
@@ -816,17 +824,39 @@
   </div>
 
   <div class="section-stack">
+    <div class="dashboard-investigation-layout" id="dashboardInvestigationLayout">
     <div class="viz-panel primary">
       <div class="panel-kicker">Primary evidence view</div>
       <div class="section-title">
         <h3 id="heatmapHeading">Internet instability timeline</h3>
-        <div class="legend" id="heatmapLegend">Composite WAN evidence: internet + resolver probes • 15‑minute buckets • dark gray = sustained Python-classified degradation after learned comparison and guardrails • amber = turbulence • click a bucket to inspect the same interval across the evidence panel and all three charts</div>
+        <div class="legend" id="heatmapLegend">
+          Composite WAN evidence: internet + resolver probes • 15‑minute buckets •
+          <span class="legend-swatch sustained" aria-hidden="true"></span>sustained Python-classified degradation after learned comparison and guardrails •
+          <span class="legend-swatch turbulence" aria-hidden="true"></span>turbulence •
+          click a bucket to inspect the same interval across the evidence panel and all three charts
+        </div>
       </div>
       <div class="heatmap-scroll">
         <svg id="heatmap" width="1100" height="180" role="group" aria-labelledby="heatmapHeading heatmapLegend"></svg>
       </div>
-      <div class="panel-footer">Click a bucket to pin a 15-minute interval. That same interval is outlined in blue across all three charts below.</div>
+      <div class="panel-footer" id="incidentHistoryBar">
+        <span class="small">Click a bucket to pin a 15-minute interval. Select an <strong>incident bar above the heatmap</strong> to open its explanation here.</span>
+        <button type="button" class="button-link" id="incidentHistoryButton" aria-controls="incidentInspector">Incident history</button>
+      </div>
     </div>
+
+    <aside class="viz-panel primary" id="incidentInspector" aria-labelledby="incidentInspectorTitle" hidden>
+      <div class="incident-top">
+        <div class="panel-kicker">Investigation</div>
+        <div>
+          <button type="button" class="button-link" id="incidentInspectorHistory">History</button>
+          <button type="button" class="button-link" id="incidentInspectorClose">Close</button>
+        </div>
+      </div>
+      <h3 id="incidentInspectorTitle" tabindex="-1">Selected incident</h3>
+      <p class="small" id="incidentInspectorNote" role="status"></p>
+      <div id="incidentInspectorBody"></div>
+    </aside>
 
     <div class="viz-panel primary" id="selectedBucketPanel" aria-live="polite" aria-atomic="true">
       <div class="panel-kicker">Selected time window</div>
@@ -868,7 +898,7 @@
       </div>
       <div class="panel-actions">
         <span id="selectedBucketActionCopy">Need event-level tables or nearby context?</span>
-        <a id="selectedBucketInvestigationLink" class="button-link" href="./investigate.html?view=current">Open current incident</a>
+        <a id="selectedBucketInvestigationLink" class="button-link" href="./index.html?view=current">Open current incident</a>
         <button type="button" class="button-link" id="clearSelectionButton" hidden>Clear selection</button>
       </div>
     </div>
@@ -898,7 +928,10 @@
         <div class="legend" id="lanLegend">Gateway latency remains the measured LAN series • purple points = historical Mesh changes aligned to nearby measured LAN observations • temporal alignment does not establish cause</div>
       </div>
       <svg id="lan" width="1100" height="250" role="img" aria-labelledby="lanHeading lanLegend"></svg>
+      <div class="panel-footer" id="probeAttachmentLegend" hidden>Terminus attachment samples: blue = main router, purple = satellite, gray = unknown. Diamonds mark observed changes, not exact transition times.</div>
       <div class="panel-footer">Data: <span class="mono">latest.csv</span> • Refresh: 5s</div>
+    </div>
+
     </div>
 
     <details class="mobile-secondary-details mobile-only">
@@ -983,6 +1016,7 @@
   </div>
 
   <script src="./d3.min.js"></script>
+  <script src="./incident-inspector.js"></script>
   <script>
     const REFRESH_MS = 5000;
     const WINDOW_HOURS = 24;
@@ -1221,6 +1255,10 @@
         ? `${evidence.lanElevatedSamples} elevated LAN sample(s) in the selected interval.`
         : "No LAN samples in the selected interval.";
 
+      const attachment = meshIntervalContext(bucket, {
+        state: meshHistory?.state, interval_contexts: meshHistory?.probe_attachment?.intervals
+      });
+      if (typeof attachment?.text === "string") lanDetail.textContent += ` ${attachment.text}`;
       const meshContext = meshIntervalContext(bucket, meshHistory);
       const hasMeaningfulMeshContext = [meshContext?.before, meshContext?.during, meshContext?.after]
         .some(period => Number.isFinite(period?.event_count) && period.event_count > 0);
@@ -1733,7 +1771,7 @@
     }
 
     function buildInvestigationHref(bucket){
-      const url = new URL("./investigate.html", window.location.href);
+      const url = new URL("./index.html", window.location.href);
       url.searchParams.set("view", bucket ? "interval" : "current");
       if (bucket?.t) url.searchParams.set("start", bucket.t.toISOString());
       if (bucket?.t2) url.searchParams.set("end", bucket.t2.toISOString());
@@ -1757,7 +1795,7 @@
       const actionCopy = document.getElementById("selectedBucketActionCopy");
       if (actionCopy){
         actionCopy.textContent = bucket
-          ? "Open a safe interval-scoped evidence request for this exact 15-minute window."
+          ? "Inspect evidence for this exact 15-minute window without leaving the dashboard."
           : "Need the current incident story and evidence?";
       }
       const clearButton = document.getElementById("clearSelectionButton");
@@ -3198,10 +3236,21 @@
       const svg = d3.select(svgSel);
       svg.selectAll("*").remove();
 
-      const metrics = measureSvg(svgSel, { desktopHeight: 180, mobileHeight: 220, scrollable: true, bucketCount: buckets.length });
+      const allTimes = buckets.map(d=>d.t.getTime());
+      const minT = Math.min(...allTimes);
+      const maxT = Math.max(...allTimes) + HEAT_BIN_MINUTES * 60000;
+      const spans = buckets.length ? incidentInspector.spans(new Date(minT),new Date(maxT)) : [];
+      const laneByGroup = new Map();
+      for (const s of spans) {
+        const group = s.group || "other";
+        if (!laneByGroup.has(group)) laneByGroup.set(group,laneByGroup.size);
+        s.lane = laneByGroup.get(group);
+      }
+      const extra = laneByGroup.size * 20;
+      const metrics = measureSvg(svgSel, { desktopHeight: 180 + extra, mobileHeight: 220 + extra, scrollable: true, bucketCount: buckets.length });
       const w = metrics.width;
       const h = metrics.height;
-      const pad = { l: 16, r: 16, t: 18, b: 30 };
+      const pad = { l: 16, r: 16, t: 18 + extra, b: 30 };
       const innerW = w - pad.l - pad.r;
       const innerH = h - pad.t - pad.b;
       const g = svg.append("g").attr("transform", `translate(${pad.l},${pad.t})`);
@@ -3210,7 +3259,7 @@
         const message = semanticAvailable
           ? "No WAN data in window for configured targets."
           : "Semantic heatmap unavailable; raw latency charts remain visible.";
-        g.append("text").attr("x", 6).attr("y", 18).attr("fill", "#666").text(message);
+        g.append("text").attr("x", 6).attr("y", 18).attr("fill", "var(--muted)").text(message);
         return;
       }
 
@@ -3219,9 +3268,6 @@
       const rows = phases.length || 1;
 
       const rowH = innerH / rows;
-      const allTimes = buckets.map(d=>d.t.getTime());
-      const minT = Math.min(...allTimes);
-      const maxT = Math.max(...allTimes) + HEAT_BIN_MINUTES * 60000;
       const x = d3.scaleTime().domain([new Date(minT), new Date(maxT)]).range([0, innerW]);
       const axis = d3.axisBottom(x).ticks(8).tickFormat(d => d.toLocaleTimeString(undefined, {hour12:true, hour:"numeric"})).tickSizeOuter(0);
 
@@ -3229,7 +3275,7 @@
         const values = byPhase.get(phase) || [];
         const y0 = idx * rowH;
         const maxRate = d3.max(values, d => Math.max(d.rate, d.rawRate)) || 1;
-        const calmShade = d3.scaleLinear().domain([0, maxRate]).range([92, 82]);
+        const calmRate = d3.scaleLinear().domain([0, maxRate]);
         const rectW = Math.max(1, innerW / Math.max(values.length,1));
         const bucketAriaLabel = d => {
           const state = d.isBadBucket ? "Sustained bad" : (d.isTurbulence ? "Turbulence" : "Calm");
@@ -3245,11 +3291,17 @@
           .attr("width", rectW)
           .attr("height", rowH - 8)
           .attr("fill", d => {
-            if (d.isBadBucket) return d.recent ? "rgba(0,0,0,0.72)" : "rgba(0,0,0,0.60)";
-            if (d.isTurbulence) return d.recent ? "rgba(214,144,0,0.55)" : "rgba(214,144,0,0.42)";
-            return `hsl(0 0% ${calmShade(d.rawRate)}%)`;
+            if (d.isBadBucket) return "var(--chart-sustained)";
+            if (d.isTurbulence) return "var(--chart-turbulence)";
+            return `hsl(var(--chart-calm-tone) calc(var(--chart-calm-base) + var(--chart-calm-range) * ${calmRate(d.rawRate)}))`;
           })
-          .attr("stroke", d => selectedBucketKey === d.key ? "rgba(31,119,180,0.95)" : "#fff")
+          .attr("fill-opacity", d => {
+            if (d.recent) return null;
+            if (d.isBadBucket) return 0.83;
+            if (d.isTurbulence) return 0.76;
+            return null;
+          })
+          .attr("stroke", d => selectedBucketKey === d.key ? "var(--chart-selection)" : "var(--chart-cell-stroke)")
           .attr("stroke-width", d => selectedBucketKey === d.key ? 2.5 : 0.3)
           .attr("tabindex", 0)
           .attr("role", "button")
@@ -3300,17 +3352,50 @@
         })
           .on("mouseleave", () => tipHide());
 
-        g.append("text").attr("x", 0).attr("y", y0 - 4).attr("fill", "#34302a").attr("font-size", 12).attr("font-weight", 800).attr("aria-hidden", "true").text(pathLabel(phase));
-        g.append("line").attr("x1", 0).attr("x2", innerW).attr("y1", y0 + rowH - 8).attr("y2", y0 + rowH - 8).attr("stroke", "#eee").attr("aria-hidden", "true");
+        g.append("text").attr("x", 0).attr("y", y0 - 4).attr("fill", "var(--muted-strong)").attr("font-size", 12).attr("font-weight", 800).attr("aria-hidden", "true").text(pathLabel(phase));
+        g.append("line").attr("x1", 0).attr("x2", innerW).attr("y1", y0 + rowH - 8).attr("y2", y0 + rowH - 8).attr("stroke", "var(--border)").attr("aria-hidden", "true");
       }
 
       phases.forEach((p,i)=>drawRow(p,i));
+      for (const [kind,interval] of Object.entries(incidentInspector.highlight())) {
+        if (kind === "id" || !interval || interval.end < minT || interval.start > maxT) continue;
+        const left = Math.max(0,Math.min(innerW-2,x(interval.start)));
+        g.append("rect").attr("class","incident-heatmap-band")
+          .attr("x",left).attr("width",Math.max(2,Math.min(innerW,x(interval.end))-left))
+          .attr("y",0).attr("height",innerH).attr("fill","none")
+          .attr("stroke",kind === "degradation" ? "var(--warn)" : "var(--chart-selection)")
+          .attr("stroke-dasharray",kind === "recovery" ? "4 3" : null)
+          .attr("stroke-width",kind === "focus" ? 3 : 1.5)
+          .attr("aria-hidden","true").attr("pointer-events","none");
+      }
+      const spanLayer = g.append("g").attr("role","group").attr("aria-label","Recorded incident spans");
+      spanLayer.selectAll(".incident-span").data(spans).join("rect")
+        .attr("class","incident-span")
+        .attr("data-incident-key",d => d.id)
+        .attr("x",d => Math.max(0,Math.min(innerW-8,x(d.interval.start))))
+        .attr("y",d => -extra + d.lane * 20)
+        .attr("width",d => {
+          const left = Math.max(0,Math.min(innerW-8,x(d.interval.start)));
+          return Math.min(innerW-left,Math.max(8,x(d.interval.end)-left));
+        })
+        .attr("height",15).attr("rx",4)
+        .attr("fill",d => incidentInspector.isSelected(d) ? "var(--chart-selection)" : "var(--warn)")
+        .attr("role","button").attr("tabindex",0).attr("focusable","true")
+        .attr("aria-controls","incidentInspector")
+        .attr("aria-pressed",d => incidentInspector.isSelected(d) ? "true" : "false")
+        .attr("aria-label",d => d.label)
+        .on("click",(ev,d) => { ev.stopPropagation(); incidentInspector.open(d.choice,{trigger:ev.currentTarget}); })
+        .on("keydown",(ev,d) => {
+          if (ev.key !== " " && ev.key !== "Enter") return;
+          ev.stopPropagation(); ev.preventDefault(); incidentInspector.open(d.choice,{trigger:ev.currentTarget});
+        })
+        .append("title").text(d => d.label);
       svg.on("click", () => {
         if (selectedBucketKey !== null) clearSelectedBucket();
       });
 
-      g.append("g").attr("transform", `translate(0,${innerH})`).attr("aria-hidden", "true").call(axis).selectAll("text").attr("fill","#666");
-      g.selectAll(".domain, .tick line").attr("stroke","#ddd").attr("aria-hidden", "true");
+      g.append("g").attr("transform", `translate(0,${innerH})`).attr("aria-hidden", "true").call(axis).selectAll("text").attr("fill","var(--muted)");
+      g.selectAll(".domain, .tick line").attr("stroke","var(--chart-axis)").attr("aria-hidden", "true");
     }
 
     function computeRawSpikeMarkers(wanSeries){ return wanSeries.filter(d => d.rawBad && !d.isBad).map(d => ({ ...d })); }
@@ -3402,13 +3487,22 @@
       const svg = d3.select(svgSel);
       svg.selectAll("*").remove();
 
+      const probe = svgSel === "#lan" ? opts.meshHistory?.probe_attachment : null;
+      const showProbe = Array.isArray(probe?.samples) && probe.samples.length > 0;
+      const stripHeight = showProbe ? 26 : 0;
+      if (svgSel === "#lan"){
+        document.getElementById("probeAttachmentLegend").hidden = !showProbe;
+        document.getElementById("lanLegend").textContent = showProbe
+          ? "Gateway latency above; Terminus’s observed mesh path below. Shared timing does not establish cause."
+          : "Gateway latency remains the measured LAN series • purple points = historical Mesh changes aligned to nearby measured LAN observations • temporal alignment does not establish cause";
+      }
       const metrics = measureSvg(svgSel, {
-        desktopHeight: svgSel === "#wanInternet" ? 300 : 250,
-        mobileHeight: svgSel === "#wanInternet" ? 250 : 220
+        desktopHeight: (svgSel === "#wanInternet" ? 300 : 250) + stripHeight,
+        mobileHeight: (svgSel === "#wanInternet" ? 250 : 220) + stripHeight
       });
       const w = metrics.width;
       const h = metrics.height;
-      const pad = { l: 52, r: 18, t: 16, b: 34 };
+      const pad = { l: 52, r: 18, t: 16, b: 34 + stripHeight };
       const innerW = w - pad.l - pad.r;
       const innerH = h - pad.t - pad.b;
       const g = svg.append("g").attr("transform", `translate(${pad.l},${pad.t})`);
@@ -3423,7 +3517,7 @@
       const y = d3.scaleLinear().domain(yDomain).range([innerH, 0]);
 
       if (!seriesArr.length) {
-        g.append("text").attr("x", 6).attr("y", 18).attr("fill", "#666").text("No data in window.");
+        g.append("text").attr("x", 6).attr("y", 18).attr("fill", "var(--muted)").text("No data in window.");
       }
 
       if (opts.turbulenceBuckets && opts.turbulenceBuckets.length){
@@ -3435,7 +3529,8 @@
           .attr("y", 0)
           .attr("width", d => Math.max(2, x(d.t2) - x(d.t)))
           .attr("height", innerH)
-          .attr("fill", d => d.recent ? "rgba(214,144,0,0.12)" : "rgba(214,144,0,0.08)")
+          .attr("fill", "var(--chart-turbulence-band)")
+          .attr("fill-opacity", d => d.recent ? null : 0.67)
           .attr("aria-hidden", "true")
           .attr("pointer-events", "none");
       }
@@ -3449,9 +3544,25 @@
           .attr("y", 0)
           .attr("width", d => Math.max(2, x(d.t2) - x(d.t)))
           .attr("height", innerH)
-          .attr("fill", d => d.recent ? "rgba(0,0,0,0.16)" : "rgba(0,0,0,0.10)")
+          .attr("fill", "var(--chart-sustained-band)")
+          .attr("fill-opacity", d => d.recent ? null : 0.625)
           .attr("aria-hidden", "true")
           .attr("pointer-events", "none");
+      }
+
+      const incidentRanges = incidentInspector.highlight();
+      for (const [kind,interval] of Object.entries(incidentRanges)) {
+        if (kind === "id" || !interval || interval.end < xDomain[0] || interval.start > xDomain[1]) continue;
+        const left = Math.max(0,Math.min(innerW-2,x(interval.start)));
+        const right = Math.min(innerW,x(interval.end));
+        g.append("rect").attr("class","incident-chart-band incident-band-" + kind)
+          .attr("x",left).attr("width",Math.max(2,right-left)).attr("y",0).attr("height",innerH)
+          .attr("fill",kind === "degradation" ? "var(--warn)" : "var(--chart-selection)")
+          .attr("fill-opacity",kind === "focus" ? .20 : .10)
+          .attr("stroke",kind === "degradation" ? "var(--warn)" : "var(--chart-selection)")
+          .attr("stroke-width",kind === "focus" ? 2 : 1)
+          .attr("stroke-dasharray",kind === "recovery" ? "4 3" : null)
+          .attr("aria-hidden","true").attr("pointer-events","none");
       }
 
       if (selectedInterval){
@@ -3460,8 +3571,8 @@
           .attr("y", 0)
           .attr("width", Math.max(2, x(selectedInterval.end) - x(selectedInterval.start)))
           .attr("height", innerH)
-          .attr("fill", "rgba(31,119,180,0.08)")
-          .attr("stroke", "rgba(31,119,180,0.95)")
+          .attr("fill", "var(--chart-selection-fill)")
+          .attr("stroke", "var(--chart-selection)")
           .attr("stroke-width", 2.5)
           .attr("aria-hidden", "true")
           .attr("pointer-events", "none");
@@ -3469,8 +3580,37 @@
 
       g.append("g").attr("transform", `translate(0,${innerH})`).call(d3.axisBottom(x).ticks(8).tickFormat(d => d.toLocaleTimeString(undefined,{hour12:true,hour:"numeric"})).tickSizeOuter(0)).selectAll("text").attr("fill","var(--muted)");
       if (seriesArr.length) g.append("g").call(d3.axisLeft(y).ticks(6).tickSizeOuter(0)).selectAll("text").attr("fill","var(--muted)");
-      g.selectAll(".domain, .tick line").attr("stroke", "var(--border)").attr("aria-hidden", "true");
+      g.selectAll(".domain, .tick line").attr("stroke", "var(--chart-axis)").attr("aria-hidden", "true");
 
+      if (showProbe){
+        const strip = g.append("g").attr("class", "probe-attachment-strip")
+          .attr("transform", `translate(0,${innerH + 29})`);
+        strip.append("rect").attr("width", innerW).attr("height", 15)
+          .attr("rx", 3).attr("fill", "var(--border)").attr("fill-opacity", 0.35);
+        if (selectedInterval){
+          const left = Math.max(0, x(selectedInterval.start));
+          const right = Math.min(innerW, x(selectedInterval.end));
+          if (right > left) strip.append("rect").attr("x", left).attr("width", right - left)
+            .attr("height", 15).attr("fill", "var(--chart-selection-fill)")
+            .attr("stroke", "var(--chart-selection)");
+        }
+        const inView = item => {
+          const at = parseTs(item?.at || "");
+          return at && at >= xDomain[0] && at <= xDomain[1];
+        };
+        const colors = {router: "var(--accent)", satellite: "var(--chart-mesh)", unknown: "var(--muted)"};
+        strip.selectAll(".probe-sample").data(probe.samples.filter(inView)).join("line")
+          .attr("class", "probe-sample")
+          .attr("x1", d => x(parseTs(d.at))).attr("x2", d => x(parseTs(d.at)))
+          .attr("y1", 3).attr("y2", 12)
+          .attr("stroke", d => colors[d.role] || colors.unknown).attr("stroke-width", 2)
+          .append("title").text(d => `${toShortTime(parseTs(d.at))}: ${d.label}`);
+        strip.selectAll(".probe-change").data((probe.changes || []).filter(inView)).join("path")
+          .attr("class", "probe-change").attr("d", d => d3.symbol().type(d3.symbolDiamond).size(32)())
+          .attr("transform", d => `translate(${x(parseTs(d.at))},7.5)`)
+          .attr("fill", "var(--ink)")
+          .append("title").text(d => `${d.label} between ${toShortTime(parseTs(d.from))} and ${toShortTime(parseTs(d.at))}`);
+      }
       if (!seriesArr.length) return;
 
       const byPhase = d3.group(seriesArr, d=>d.phase || "FIBER");
@@ -3495,7 +3635,7 @@
       for (const phase of phases){
         const pts = byPhase.get(phase);
         if (!pts || !pts.length) continue;
-        const stroke = (phase === "TMOBILE") ? "var(--tmobile)" : "var(--fiber)";
+        const stroke = (phase === "TMOBILE") ? "var(--tmobile)" : "var(--accent)";
         for (const segment of evidenceSegments(pts)){
           g.append("path").datum(segment).attr("class", "evidence-line-segment").attr("fill","none").attr("stroke", stroke).attr("stroke-width", 2).attr("stroke-dasharray", phase === "TMOBILE" ? "6 5" : null).attr("d", line).attr("aria-hidden", "true");
         }
@@ -3510,7 +3650,7 @@
           .attr("x2", d => x(d.t))
           .attr("y1", d => Math.max(0, y(d.p95) - 16))
           .attr("y2", d => Math.min(innerH, y(d.p95) + 16))
-          .attr("stroke", "rgba(214, 144, 0, 0.95)")
+          .attr("stroke", "var(--chart-spike)")
           .attr("stroke-width", 3)
           .attr("stroke-linecap", "round")
           .attr("aria-hidden", "true")
@@ -3523,7 +3663,7 @@
           .attr("cx", d => x(d.t))
           .attr("cy", d => y(d.p95))
           .attr("r", 2.5)
-          .attr("fill", "rgba(214, 144, 0, 0.95)")
+          .attr("fill", "var(--chart-spike)")
           .attr("aria-hidden", "true")
           .attr("pointer-events", "none");
       }
@@ -3531,8 +3671,8 @@
       const allPts = seriesArr.slice().sort((a,b)=>a.t-b.t);
       const bisect = d3.bisector(d => d.t).left;
       const focus = g.append("g").style("display","none").attr("aria-hidden", "true");
-      focus.append("line").attr("y1",0).attr("y2",innerH).attr("stroke","#bbb").attr("stroke-dasharray","3 4").attr("aria-hidden", "true");
-      focus.append("circle").attr("r",3).attr("fill","#111").attr("opacity",0.8).attr("aria-hidden", "true");
+      focus.append("line").attr("y1",0).attr("y2",innerH).attr("stroke","var(--chart-crosshair)").attr("stroke-dasharray","3 4").attr("aria-hidden", "true");
+      focus.append("circle").attr("r",3).attr("fill","var(--ink)").attr("opacity",0.8).attr("aria-hidden", "true");
 
       svg.append("rect")
         .attr("transform", `translate(${pad.l},${pad.t})`)
@@ -3566,7 +3706,7 @@
         })
         .on("mouseleave", () => { focus.style("display","none"); tipHide(); });
 
-      if (svgSel === "#lan"){
+      if (svgSel === "#lan" && !showProbe){
         const meshPoints = meshMarkersForLanSeries(opts.meshHistory, seriesArr)
           .filter(item => item.t >= xDomain[0] && item.t <= xDomain[1]);
         const markerLayer = svg.append("g")
@@ -3580,8 +3720,8 @@
           .attr("cx", d => x(d.t))
           .attr("cy", d => y(d.p95))
           .attr("r", 3)
-          .attr("fill", "rgba(111, 78, 155, 0.92)")
-          .attr("stroke", "white")
+          .attr("fill", "var(--chart-mesh)")
+          .attr("stroke", "var(--chart-cell-stroke)")
           .attr("stroke-width", 0.85)
           .attr("tabindex", 0)
           .attr("role", "img")
@@ -3600,6 +3740,7 @@
     async function tick() {
       if (tickInProgress) return;
       tickInProgress = true;
+      incidentInspector.refreshSources();
       try {
         const [raw, dashboardHealthPayload, observationsPayload, networkAttributionPayload, incidentSimilarityPayload, operationalLearningsPayload, timeContextPayload, intervalSummaryPayload, internetConditionsPayload, powerContextPayload, meshContextPayload] = await Promise.all([
           loadData(),
@@ -3652,7 +3793,7 @@
         );
 
         const meshHistory = meshContextPayload?.history_evidence || null;
-        currentVizState = { lanSeries, internetSeriesMarked, resolverSeriesMarked, compositeWanBuckets, badBuckets, turbulenceBuckets, rawSpikeMarkers, selectedBucket, selectedEvidence, xDomain, semanticAvailable: Boolean(dashboardHealth), currentCondition: dashboardHealth?.healthDimensions?.current_condition || null, timeContextPayload, intervalSummaryPayload, internetConditionsPayload, powerContextPayload, incidentSimilarityPayload, operationalLearningsPayload, meshHistory };
+        currentVizState = { raw, lanSeries, internetSeriesMarked, resolverSeriesMarked, compositeWanBuckets, badBuckets, turbulenceBuckets, rawSpikeMarkers, selectedBucket, selectedEvidence, xDomain, semanticAvailable: Boolean(dashboardHealth), currentCondition: dashboardHealth?.healthDimensions?.current_condition || null, timeContextPayload, intervalSummaryPayload, internetConditionsPayload, powerContextPayload, incidentSimilarityPayload, operationalLearningsPayload, meshHistory };
 
         updateConnectionCard(raw);
         const currentDimensions = dashboardHealth?.healthDimensions || null;
@@ -3691,12 +3832,27 @@
       }
     }
 
+    const incidentInspector = window.PrimeIncidentInspector.create({
+      root:document.getElementById("dashboardInvestigationLayout"),
+      refresh:scheduleResponsiveRender,
+      chartAvailable:interval => !currentVizState?.xDomain ||
+        (interval.end >= currentVizState.xDomain[0] && interval.start <= currentVizState.xDomain[1]),
+      chartSamples:(span,groups) => {
+        const state = currentVizState;
+        if (!state) return [];
+        return state.raw.filter(r => groups.includes(r.targetClass) && r.t >= span.start && r.t <= span.end)
+          .slice(0,240).map(r => ({
+            ts:r.t.toISOString(),target_label:r.targetLabel,target_class:r.targetClass,p95_ms:r.p95,jitter_ms:r.jitter,loss_pct:r.loss,
+          }));
+      }
+    });
     initEasterEggs();
     initDisclosureLabels();
     initResponsiveRendering();
     document.getElementById("clearSelectionButton")?.addEventListener("click", () => clearSelectedBucket());
     window.addEventListener("keydown", ev => {
-      if (ev.key === "Escape" && selectedBucketKey !== null) clearSelectedBucket();
+      if (ev.key === "Escape" && incidentInspector.isOpen()) incidentInspector.close();
+      else if (ev.key === "Escape" && selectedBucketKey !== null) clearSelectedBucket();
     });
     tick();
     setInterval(tick, REFRESH_MS);

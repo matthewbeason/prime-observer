@@ -256,8 +256,9 @@ Implementation match:
 
 Dashboard heatmap semantics:
 
-- dark gray means at least one WAN target group had sustained operator-facing
-  degradation in that 15-minute bucket
+- dark gray in Light mode and light stone in Dark mode mean at least one WAN
+  target group had sustained operator-facing degradation in that 15-minute
+  bucket
 - amber means one or more WAN target groups had turbulence without sustained
   degradation
 - tooltip evidence reports internet probe counts, resolver probe counts,

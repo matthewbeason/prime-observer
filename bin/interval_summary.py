@@ -354,8 +354,9 @@ def build_interval_summary(*, rows, start, end, generated_at, incidents=None, he
     likely_issue = likely_issue_for(gateway, internet, resolver, app, adaptive)
     affected, healthy = services_for(gateway, internet, resolver, app)
     gateway_degraded = gateway.get("state") in {"elevated", "degraded_from_baseline", "failing"}
-    guardrails = interval_guardrails(marked_wan, gateway_degraded=gateway_degraded)
-    operator_facing_bad = any(sample.get("is_bad") for sample in marked_wan) or gateway_degraded or app.get("state") == "failing"
+    interval_wan = [sample for sample in marked_wan if start_ts <= sample["t"] < end_ts]
+    guardrails = interval_guardrails(interval_wan, gateway_degraded=gateway_degraded)
+    operator_facing_bad = any(sample.get("is_bad") for sample in interval_wan) or gateway_degraded or app.get("state") == "failing"
     coverage = {
         "sample_count": len(samples),
         "wan_samples": len([sample for sample in samples if sample.get("target_class") in {"internet_probe", "resolver_probe"}]),

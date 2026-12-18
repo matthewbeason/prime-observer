@@ -42,7 +42,8 @@ from observation_domain import (
 )
 from investigation_model import (
     build_automatic_investigation,
-    public_event,
+    event_id,
+    prepare_incident_lifecycle,
     select_event,
     write_completed_investigation_history,
     write_if_changed as write_investigation_if_changed,
@@ -1518,31 +1519,63 @@ def main():
     csv_digest = hashlib.sha256(tmp.read_bytes()).hexdigest()
     tmp.replace(OUT)
 
-    lan_series_preview, wan_series_preview = to_dashboard_series(rows_out)
-    wan_marked_preview = mark_persistent_wan_bad(wan_series_preview)
-    preview_incidents = [classify_incident(run, lan_series_preview) for run in find_sustained_wan_incidents(wan_marked_preview)]
-    preview_selected = select_event(preview_incidents)
-    current_incident_id = public_event(preview_selected, max((sample["t"] for sample in wan_marked_preview), default=now))["id"] if preview_selected else None
-
     diagnostic_evidence = load_diagnostic_evidence(DIAGNOSTIC_EVIDENCE_IN, generated_at=now)
     application_experience = load_application_experience(APPLICATION_EXPERIENCE_IN, generated_at=now)
-    operator_impact_feedback = load_operator_impact_feedback(OPERATOR_IMPACT_FEEDBACK_IN, current_incident_id=current_incident_id, generated_at=now)
     previous_baseline_history = load_baseline_history(BASELINE_HISTORY_OUT)
+    lan_series, wan_series = to_dashboard_series(rows_out, preserve_wan_hosts=True)
+
+    def evaluate(baseline_history, feedback):
+        dimensions = evaluate_health_dimensions(
+            rows_out,
+            generated_at=now,
+            diagnostic_evidence=diagnostic_evidence,
+            application_experience=application_experience,
+            operator_impact_feedback=feedback,
+            baseline_history=baseline_history,
+        )
+        marked = mark_dashboard_wan_bad(
+            wan_series,
+            baseline_history=baseline_history,
+            application_experience=application_experience,
+            health_dimensions=dimensions,
+        )
+        return dimensions, marked
+
+    def selected_incident_id(dimensions, marked):
+        _, _, _, events, _ = prepare_incident_lifecycle(rows_out, marked, dimensions, now)
+        selected = select_event(events)
+        return event_id(selected["target_class"], selected["first_anomalous_at"]) if selected else None
+
+    feedback = load_operator_impact_feedback(OPERATOR_IMPACT_FEEDBACK_IN, current_incident_id=None, generated_at=now)
     baseline_history = build_baseline_history(
         generated_at=now,
         previous_history=previous_baseline_history,
         application_experience=application_experience,
-        operator_impact_feedback=operator_impact_feedback,
     )
+    health_dimensions, wan_series_marked = evaluate(baseline_history, feedback)
+    if feedback.get("incident_id"):
+        incident_id = selected_incident_id(health_dimensions, wan_series_marked)
+        associated = load_operator_impact_feedback(
+            OPERATOR_IMPACT_FEEDBACK_IN, current_incident_id=incident_id, generated_at=now,
+        )
+        if not associated["is_current"]:
+            health_dimensions["operator_impact_feedback"] = associated
+        else:
+            guarded_baseline = baseline_history
+            if not observed_impact_safe(associated):
+                guarded_baseline = build_baseline_history(
+                    generated_at=now,
+                    previous_history=previous_baseline_history,
+                    application_experience=application_experience,
+                    operator_impact_feedback=associated,
+                )
+            dimensions, marked = evaluate(guarded_baseline, associated)
+            # A report can guard an existing incident against normalization, but
+            # cannot establish its own association by changing the selected event.
+            if selected_incident_id(dimensions, marked) == incident_id:
+                baseline_history, health_dimensions, wan_series_marked = guarded_baseline, dimensions, marked
+
     write_json_atomic(BASELINE_HISTORY_OUT, baseline_history)
-    health_dimensions = evaluate_health_dimensions(
-        rows_out,
-        generated_at=now,
-        diagnostic_evidence=diagnostic_evidence,
-        application_experience=application_experience,
-        operator_impact_feedback=operator_impact_feedback,
-        baseline_history=baseline_history,
-    )
     attribution = compute_network_attribution(
         rows_out,
         now,
@@ -1564,13 +1597,6 @@ def main():
         VIZ_DIR / "mesh_context.json",
         generated_at=now,
         interval_windows=dashboard_health.get("composite_wan_buckets"),
-    )
-    lan_series, wan_series = to_dashboard_series(rows_out, preserve_wan_hosts=True)
-    wan_series_marked = mark_dashboard_wan_bad(
-        wan_series,
-        baseline_history=baseline_history,
-        application_experience=application_experience,
-        health_dimensions=health_dimensions,
     )
     incident_runs = find_sustained_wan_incidents(wan_series_marked)
     incidents = [classify_incident(run, lan_series) for run in incident_runs]
@@ -1626,6 +1652,8 @@ def main():
     )
     investigation_write = write_investigation_if_changed(INVESTIGATION_OUT, investigation)
     investigation_changed = investigation_write["artifact_written"]
+    similarity_enabled = optional_claim_output_enabled(INCIDENT_SIMILARITY_ENABLED_ENVIRONMENT)
+    learnings_enabled = optional_claim_output_enabled(OPERATIONAL_LEARNINGS_ENABLED_ENVIRONMENT)
     history_write = write_completed_investigation_history(
         rows_out=rows_out,
         generated_at=now,
@@ -1637,9 +1665,10 @@ def main():
         investigations_dir=VIZ_DIR / "investigations",
         catalog_path=VIZ_DIR / "investigation_catalog.json",
         current_investigation=investigation,
+        include_canonical_snapshots=similarity_enabled or learnings_enabled,
     )
     completed_snapshots = history_write["canonical_snapshots"]
-    if optional_claim_output_enabled(INCIDENT_SIMILARITY_ENABLED_ENVIRONMENT):
+    if similarity_enabled:
         incident_similarity = build_incident_similarity(
             current_investigation=investigation,
             completed_snapshots=completed_snapshots,
@@ -1648,7 +1677,7 @@ def main():
     else:
         incident_similarity = disabled_incident_similarity(now)
     write_json_atomic(INCIDENT_SIMILARITY_OUT, incident_similarity)
-    if optional_claim_output_enabled(OPERATIONAL_LEARNINGS_ENABLED_ENVIRONMENT):
+    if learnings_enabled:
         operational_learnings = build_operational_learnings(
             completed_snapshots=completed_snapshots,
             baseline_history=baseline_history,

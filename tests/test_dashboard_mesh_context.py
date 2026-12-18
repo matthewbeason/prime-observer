@@ -71,7 +71,7 @@ class DashboardMeshContextTests(unittest.TestCase):
         render_line = extract_function(self.html, "function renderLine")
         marker_start = render_line.index('markerLayer.selectAll(".mesh-change-hit")')
         marker_block = render_line[marker_start:]
-        self.assertIn('.attr("fill", "rgba(111, 78, 155, 0.92)")', marker_block)
+        self.assertIn('.attr("fill", "var(--chart-mesh)")', marker_block)
         self.assertNotIn("category_counts", marker_block)
         self.assertNotIn("severity", marker_block)
         self.assertNotIn("isBad", marker_block)

@@ -154,7 +154,9 @@ def event_entry(record, records, canonical_id, recovered_at):
     }
 
 
-def build_completed_history_projection(investigations_dir, generated_at=None, generator=None):
+def build_completed_history_projection(
+    investigations_dir, generated_at=None, generator=None, *, include_canonical_snapshots=True,
+):
     root = Path(investigations_dir)
     physical_paths = sorted(root.glob("*.json")) if root.exists() else []
     invalid = []
@@ -189,6 +191,15 @@ def build_completed_history_projection(investigations_dir, generated_at=None, ge
             })
             continue
         canonical_id = canonical_completed_event_id(target_class, recovered)
+        if not include_canonical_snapshots:
+            snapshot = {
+                "snapshot_written_at": snapshot.get("snapshot_written_at"),
+                "generated_at": snapshot.get("generated_at"),
+                "selected_event": {
+                    key: selected.get(key)
+                    for key in ("severity", "confidence", "target_class", "affected_targets")
+                },
+            }
         item = {
             "snapshot_path": f"investigations/{path.name}",
             "path": path,
@@ -225,11 +236,12 @@ def build_completed_history_projection(investigations_dir, generated_at=None, ge
             continue
         representative = records[0]
         canonical_events.append(event_entry(representative, records, canonical_id, representative["recovered_at"]))
-        canonical_snapshots.append((
-            representative["snapshot_path"],
-            canonical_snapshot(representative["snapshot"], canonical_id),
-            canonical_id,
-        ))
+        if include_canonical_snapshots:
+            canonical_snapshots.append((
+                representative["snapshot_path"],
+                canonical_snapshot(representative["snapshot"], canonical_id),
+                canonical_id,
+            ))
         for item in records[1:]:
             aliases.append({
                 "legacy_event_id": item["legacy_event_id"],

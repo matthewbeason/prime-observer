@@ -279,6 +279,11 @@ class MeshContextTests(unittest.TestCase):
         ):
             self.assertNotIn(forbidden, serialized)
 
+    def test_history_stat_permission_failure_is_bounded(self):
+        with mock.patch.object(Path, "stat", side_effect=PermissionError("Operation not permitted")):
+            projected = read_mesh_history(self.root / "history.sqlite3", generated_at=NOW)
+        self.assertEqual(projected["state"], "unreadable")
+
     def test_history_schema_failure_is_bounded_and_does_not_block_current_projection(self):
         history = self.write_history()
         connection = sqlite3.connect(history)

@@ -330,12 +330,21 @@ class StorageTest(unittest.TestCase):
         with self.initialize() as connection:
             storage.ingest_rows(connection, [sample_row()], source_file="data/source.csv")
         local = self.base / "local"
+        destination = self.base / "icloud"
+        original_stat = Path.stat
+
+        def restricted_stat(path, *args, **kwargs):
+            if path == destination:
+                raise PermissionError("Operation not permitted")
+            return original_stat(path, *args, **kwargs)
+
         with mock.patch.object(
-            storage, "replicate_backup", side_effect=AssertionError("iCloud accessed")
-        ):
+            storage, "replicate_backup", side_effect=AssertionError("replication attempted")
+        ), mock.patch.object(Path, "stat", restricted_stat):
             created = storage.create_backup_with_replication(
-                self.database, local, replicate=False
+                self.database, local, replication_destination=destination, replicate=False
             )
+        self.assertEqual(created["off_host_replication"]["status"], "permission_denied")
         self.assertEqual(local.stat().st_mode & 0o777, 0o700)
         self.assertEqual(Path(created["backup"]).stat().st_mode & 0o777, 0o600)
         self.assertEqual(Path(created["manifest"]).stat().st_mode & 0o777, 0o600)

@@ -199,8 +199,8 @@ The two visualizations answer different questions:
 - An absolute excursion is any internet or resolver probe sample with p95
   latency > 140 ms, jitter > 50 ms, or packet loss > 1%. Absolute excursions
   and operator-facing bad samples are intentionally distinct.
-- A dark gray bucket means at least one WAN target group had sustained
-  degradation in that bucket.
+- A dark gray bucket in Light mode or a light stone bucket in Dark mode means
+  at least one WAN target group had sustained degradation in that bucket.
 - An amber bucket means turbulence: one or more WAN target groups had enough
   raw bad samples to be notable, but did not meet the sustained persistence
   rule.
@@ -208,9 +208,9 @@ The two visualizations answer different questions:
   contributed evidence. LAN gateway counts are shown separately for the same
   interval.
 
-Because bad-moment evidence includes learned comparison, jitter, and packet loss, the p95 latency
-line can appear to improve while the heatmap remains dark. That is expected
-when packet loss or jitter is persistent even though p95 latency has fallen.
+The p95 latency line can improve while the heatmap still shows sustained
+degradation. Persistent packet loss or jitter can sustain a bad bucket even
+after p95 latency falls.
 
 ### WAN Health Summary
 
@@ -659,16 +659,18 @@ python3 bin/build_investigation.py --start 2026-05-30T17:30:00-07:00 --end 2026-
 Then open:
 
 ```text
-http://localhost:8000/investigate.html
+http://localhost:8000/index.html?view=current
 ```
 
-Open the investigation view through the local server, not directly from disk.
-Direct `file://` access can prevent the browser from loading
-`investigation.json`.
+Select an incident bar above the dashboard heatmap or choose **Incident history**
+to inspect a completed incident without leaving the charts. Evidence controls
+highlight the relevant time window and reveal available timestamped measurements.
+Old `investigate.html` incident and interval links redirect to the dashboard with
+their parameters intact. Open through the local HTTP server, not from disk.
 
-The investigation page renders the deterministic `operator_brief` and related
-local evidence directly. It does not load retained legacy model artifacts or
-call any model provider.
+The **Theme** control defaults to **Auto**; **Light** and **Dark** override it.
+Incident explanations render the deterministic local records directly, without
+calling a model provider or substituting current evidence for a historical window.
 
 See `docs/investigation-workflow.md` for details.
 

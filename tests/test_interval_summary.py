@@ -105,6 +105,17 @@ class IntervalSummaryTest(unittest.TestCase):
             source_path="data/test.csv",
         )
 
+    def test_degradation_outside_interval_does_not_leak_into_summary(self):
+        rows = self.rows() + [
+            self.row(minute, "1.1.1.1", 300, loss=100, received="0")
+            for minute in (-120, -119, 30, 31)
+        ]
+        summary = self.build(rows=rows)
+
+        self.assertEqual(summary["overall_condition"], "healthy")
+        self.assertFalse(summary["operator_facing_bad"])
+        self.assertEqual(summary["guardrail_breaches"], [])
+
     def test_healthy_interval(self):
         summary = self.build()
 

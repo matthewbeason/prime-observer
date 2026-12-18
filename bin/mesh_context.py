@@ -184,22 +184,144 @@ def _summarize_history_window(
     }
 
 
+def _probe_history(connection, source, addresses, start, end, now, windows):
+    """Join a fresh unique local probe to same-lineage history; emit no IDs."""
+    if not source or not addresses or source.get("schema_version") != "0.3":
+        return None
+    mode = source["privacy"]["exposure_mode"]
+    completed = parse_ts(source["collection"]["completed_at"])
+    if (mode not in {"local", "full"} or completed is None
+            or not dt.timedelta(0) <= now - completed <= dt.timedelta(seconds=FRESH_THROUGH_SECONDS)
+            or source["collection"]["families"]["clients"]["status"] == "failed"):
+        return None
+    matches = [item for item in source["clients"] if addresses.intersection(
+        _canonical_local_address(value) for value in item.get("local_ip_addresses", []))]
+    if len(matches) != 1:
+        return None
+    client_id = matches[0]["client_id"]
+    anchor = connection.execute(
+        """SELECT lineage_id, artifact_json FROM snapshots
+           WHERE completed_at = ? AND identity_epoch = ? AND exposure_mode = ?
+           LIMIT 2""", (source["collection"]["completed_at"], source["identity_epoch"], mode)
+    ).fetchall()
+    if len(anchor) != 1 or json.loads(anchor[0]["artifact_json"]) != source:
+        return None
+    rows = connection.execute(
+        """SELECT collected_at, completed_at,
+                  CASE WHEN lineage_id = ? THEN artifact_json END AS artifact_json
+           FROM snapshots WHERE completed_at >= ? AND completed_at < ?
+           ORDER BY completed_at DESC, sequence DESC LIMIT 500""",
+        (anchor[0]["lineage_id"], iso_utc(start), iso_utc(min(end, now))),
+    ).fetchall()
+    samples, changes = [], []
+    previous = None
+    for row in reversed(rows):
+        if row["artifact_json"] is None:
+            previous = None
+            continue
+        observed = parse_ts(row["completed_at"])
+        started = parse_ts(row["collected_at"])
+        if observed is None or started is None or started > observed:
+            previous = None
+            continue
+        item = json.loads(row["artifact_json"])
+        try:
+            _validate_source(item)
+        except MeshContextError:
+            previous = None
+            continue
+        if (item["schema_version"] != "0.3" or item["identity_epoch"] != source["identity_epoch"]
+                or item["privacy"]["exposure_mode"] != mode
+                or parse_ts(item["collection"]["completed_at"]) != observed
+                or parse_ts(item["collected_at"]) != started):
+            previous = None
+            continue
+        clients = [c for c in item["clients"] if c["client_id"] == client_id]
+        client = clients[0] if len(clients) == 1 else {}
+        role, label, node_id, backhaul, node_state = "unknown", "Unknown", None, None, None
+        if (item["collection"]["status"] != "failed"
+                and item["collection"]["families"]["clients"]["status"] != "failed"
+                and client.get("association_resolution") == "resolved"
+                and client.get("medium") == "wireless"):
+            node_id = client.get("associated_node_id")
+            if node_id and node_id == item["router"].get("node_id"):
+                role, label = "router", "Main router"
+            elif item["collection"]["families"]["satellites"]["status"] != "failed":
+                for node in item["satellites"]:
+                    if node["node_id"] == node_id:
+                        role = "satellite"
+                        label = node.get("friendly_name") or client.get("associated_node_name") or "Satellite"
+                        label = (" ".join(label.split())[:48] or "Satellite"
+                                 if isinstance(label, str) else "Satellite")
+                        backhaul = node.get("backhaul_type")
+                        node_state = node.get("state")
+                        break
+        point = {"at": iso_utc(observed), "role": role, "label": label}
+        samples.append(point)
+        if previous is not None and role != "unknown":
+            prior, prior_id, prior_backhaul, prior_state = previous
+            prior_time = parse_ts(prior["at"])
+            if prior_time <= started and dt.timedelta(0) < observed - prior_time <= dt.timedelta(seconds=390):
+                if node_id != prior_id:
+                    changes.append({"from": prior["at"], "at": point["at"], "label":
+                                    f"Terminus moved from {prior['label']} to {label}"})
+                elif role == "satellite":
+                    known = {"wired": "wired", "2_4_ghz": "2.4 GHz", "5_ghz": "5 GHz"}
+                    if prior_backhaul in known and backhaul in known and prior_backhaul != backhaul:
+                        changes.append({"from": prior["at"], "at": point["at"], "label":
+                                        f"{label} backhaul changed from {known[prior_backhaul]} to {known[backhaul]}"})
+                    if prior_state in {"online", "offline", "missing"} and node_state in {"online", "offline", "missing"} and prior_state != node_state:
+                        changes.append({"from": prior["at"], "at": point["at"], "label":
+                                        f"{label} state changed from {prior_state} to {node_state}"})
+        previous = (point, node_id, backhaul, node_state) if role != "unknown" else None
+
+    contexts = []
+    for window in windows or []:
+        if not isinstance(window, dict):
+            continue
+        lo = parse_ts(window.get("t") or window.get("start"))
+        hi = parse_ts(window.get("t2") or window.get("end"))
+        if lo is None or hi is None or hi <= lo:
+            continue
+        observations = [x for x in samples if lo <= parse_ts(x["at"]) < hi]
+        known_labels = sorted({x["label"] for x in observations if x["role"] != "unknown"})
+        in_window = [x for x in changes if lo <= parse_ts(x["from"]) < parse_ts(x["at"]) < hi]
+        evidence = window.get("selectedEvidence")
+        if not isinstance(evidence, dict):
+            evidence = {}
+        if not known_labels:
+            line = "Terminus attachment is unknown for this interval."
+        elif len(known_labels) > 1:
+            line = "Terminus was observed on multiple nodes in this interval; exact transition time is unknown."
+        else:
+            line = f"Terminus was observed on {known_labels[0]} in this interval."
+        if in_window:
+            line += " " + in_window[0]["label"] + " between mesh samples."
+            if evidence.get("lanBad") is True:
+                line += " Gateway latency was elevated in the same interval; check the local Wi-Fi path first. Timing alone does not establish cause."
+        contexts.append({"start": iso_utc(lo), "end": iso_utc(hi), "text": line})
+    if not any(x["role"] != "unknown" for x in samples):
+        return None
+    return {"samples": samples, "changes": changes, "intervals": contexts}
+
+
 def read_mesh_history(
     path: Path | None,
     *,
     generated_at: dt.datetime,
     interval_windows: list[dict[str, Any]] | None = None,
+    probe_source: dict[str, Any] | None = None,
+    probe_addresses: set[str] | None = None,
 ) -> dict[str, Any]:
     """Read and minimize Mesh Signal history without opening a write-capable connection."""
     if path is None:
         return _history_state("not_configured", "Mesh history is not configured.")
-    if not path.exists():
-        return _history_state("missing", "Mesh history is not yet available.")
-
     window_start, window_end, parsed_intervals = _history_window(interval_windows, generated_at)
     connection = None
     try:
-        uri = f"{path.expanduser().resolve().as_uri()}?mode=ro"
+        path = path.expanduser()
+        path.stat()
+        uri = f"{path.resolve().as_uri()}?mode=ro"
         connection = sqlite3.connect(uri, uri=True, timeout=2)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA query_only = ON")
@@ -245,6 +367,13 @@ def read_mesh_history(
             """,
             (start_text, end_text),
         ).fetchall()
+        try:
+            probe_attachment = _probe_history(
+                connection, probe_source, probe_addresses or set(),
+                window_start, window_end, generated_at, interval_windows,
+            )
+        except (sqlite3.Error, ValueError, TypeError, KeyError):
+            probe_attachment = None
     except FileNotFoundError:
         return _history_state("missing", "Mesh history is not yet available.")
     except MeshContextError as error:
@@ -358,6 +487,7 @@ def read_mesh_history(
         "change_points": change_points,
         "timeline_points": timeline_points,
         "interval_contexts": interval_contexts,
+        **({"probe_attachment": probe_attachment} if probe_attachment is not None else {}),
         "limitations": [
             "Mesh history is temporal correlation evidence only and does not establish causation.",
             "Adjacent exposure or identity lineages are displayed as boundaries, not continuous entity history.",
@@ -1448,21 +1578,21 @@ def refresh_mesh_context(
         except MeshContextError as error:
             state = error.code
             source_payload = None
+    addresses = (discover_probe_local_addresses() if probe_local_addresses is None and state == "valid"
+                 else (probe_local_addresses or set()))
     projection = build_projection(
         source_payload,
         source_state=state,
         generated_at=generated,
         existing_projection=existing,
         source_reference=source_reference,
-        probe_local_addresses=(
-            discover_probe_local_addresses()
-            if probe_local_addresses is None and state == "valid"
-            else (probe_local_addresses or set())
-        ),
+        probe_local_addresses=addresses,
         history_evidence=read_mesh_history(
             configured_history,
             generated_at=generated,
             interval_windows=interval_windows,
+            probe_source=source_payload,
+            probe_addresses=addresses,
         ),
     )
     write_json_atomic(output_path, projection)

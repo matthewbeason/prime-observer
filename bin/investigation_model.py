@@ -1846,6 +1846,14 @@ def duration_minutes(start, end):
     return rounded((end_ts - start_ts).total_seconds() / 60.0, 2)
 
 
+def prepare_incident_lifecycle(rows_out, wan_series_marked, health_dimensions, generated_at):
+    samples = merge_marked_wan(rows_out, wan_series_marked)
+    samples, suppressed_members = annotate_adaptive_eligibility(samples, health_dimensions)
+    telemetry_latest_at = max((sample["t"] for sample in samples), default=generated_at)
+    events, secondary_context = detect_events(samples, telemetry_latest_at)
+    return samples, suppressed_members, telemetry_latest_at, events, secondary_context
+
+
 def build_automatic_investigation(
     *,
     rows_out,
@@ -1859,11 +1867,10 @@ def build_automatic_investigation(
     historical=False,
     snapshot_written_at=None,
 ):
-    samples = merge_marked_wan(rows_out, wan_series_marked)
-    samples, suppressed_members = annotate_adaptive_eligibility(samples, health_dimensions)
+    samples, suppressed_members, telemetry_latest_at, events, secondary_context = prepare_incident_lifecycle(
+        rows_out, wan_series_marked, health_dimensions, generated_at
+    )
     suppression = suppression_summary(suppressed_members)
-    telemetry_latest_at = max((sample["t"] for sample in samples), default=generated_at)
-    events, secondary_context = detect_events(samples, telemetry_latest_at)
     selected_raw = select_event(events)
     if selected_event_id is not None:
         selected_raw = next(
@@ -2112,6 +2119,7 @@ def write_completed_investigation_history(
     investigations_dir=INVESTIGATIONS_DIR,
     catalog_path=INVESTIGATION_CATALOG_OUT,
     current_investigation=None,
+    include_canonical_snapshots=True,
 ):
     current = current_investigation or build_automatic_investigation(
         rows_out=rows_out,
@@ -2132,6 +2140,7 @@ def write_completed_investigation_history(
         investigations_dir,
         generated_at=generated_at,
         generator=INVESTIGATION_GENERATOR,
+        include_canonical_snapshots=include_canonical_snapshots,
     )
     represented_identities = {
         item["canonical_event_id"]
@@ -2226,6 +2235,7 @@ def write_completed_investigation_history(
             investigations_dir,
             generated_at=generated_at,
             generator=INVESTIGATION_GENERATOR,
+            include_canonical_snapshots=include_canonical_snapshots,
         )
     catalog = projection["catalog"]
     write_json_atomic(catalog_path, catalog)
