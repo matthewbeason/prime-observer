@@ -582,6 +582,16 @@
       .dns-domain-detail-line{grid-template-columns:minmax(0, 1fr);}
       .dns-domain-count{justify-self:start;}
     }
+    .mesh-inventory{margin-top:12px;border-top:1px solid var(--border);padding-top:9px}
+    .mesh-inventory summary{cursor:pointer;line-height:1.45;min-height:30px;padding:4px 0;overflow-wrap:anywhere}
+    .mesh-inventory summary strong{margin-right:.7em}
+    .mesh-inventory summary:focus-visible{outline:2px solid var(--chart-selection);outline-offset:2px}
+    #meshInventoryNote{margin:4px 0 7px}
+    .mesh-inventory-node{border-top:1px solid var(--border);padding:3px 0}
+    .mesh-inventory-node summary{padding-left:.4em}
+    .mesh-inventory-groups{margin:3px 0 9px;padding-left:1.4em;overflow-wrap:anywhere}
+    .mesh-inventory-groups h4{margin:.55em 0 .16em}
+    .mesh-inventory-groups ul{list-style:none;padding-left:0;margin:0}
   </style>
 </head>
 
@@ -930,6 +940,11 @@
       <svg id="lan" width="1100" height="250" role="img" aria-labelledby="lanHeading lanLegend"></svg>
       <div class="panel-footer" id="probeAttachmentLegend" hidden>Terminus attachment samples: blue = main router, purple = satellite, gray = unknown. Diamonds mark observed changes, not exact transition times.</div>
       <div class="panel-footer">Data: <span class="mono">latest.csv</span> • Refresh: 5s</div>
+      <details id="meshInventory" class="mesh-inventory">
+        <summary><strong>Mesh</strong><span id="meshInventoryStatus" class="small">Waiting for data</span></summary>
+        <p id="meshInventoryNote" class="small"></p>
+        <div id="meshInventoryRows"></div>
+      </details>
     </div>
 
     </div>
@@ -1017,6 +1032,7 @@
 
   <script src="./d3.min.js"></script>
   <script src="./incident-inspector.js"></script>
+  <script src="./mesh-inventory.js"></script>
   <script>
     const REFRESH_MS = 5000;
     const WINDOW_HOURS = 24;
@@ -3792,6 +3808,7 @@
           compositeWanBuckets
         );
 
+        window.PrimeMeshInventory?.update(meshContextPayload);
         const meshHistory = meshContextPayload?.history_evidence || null;
         currentVizState = { raw, lanSeries, internetSeriesMarked, resolverSeriesMarked, compositeWanBuckets, badBuckets, turbulenceBuckets, rawSpikeMarkers, selectedBucket, selectedEvidence, xDomain, semanticAvailable: Boolean(dashboardHealth), currentCondition: dashboardHealth?.healthDimensions?.current_condition || null, timeContextPayload, intervalSummaryPayload, internetConditionsPayload, powerContextPayload, incidentSimilarityPayload, operationalLearningsPayload, meshHistory };
 
