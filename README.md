@@ -577,12 +577,17 @@ node, medium, band, raw relative signal, and apparent link rate. LAN tooltips
 include the same current snapshot context. Purple markers align Mesh Signal's
 derived, non-causal change times with the existing LAN timeline, and the
 selected interval card shows covered changes before, during, and after the exact
-15-minute Prime interval. The UI does not show client names, addresses, MACs,
+15-minute Prime interval. The chart does not show client names, addresses, MACs,
 pseudonymous IDs, lineage IDs, identity epochs, snapshot bodies, or event
 evidence values; add a Mesh metric series; infer signal health; or change the
 LAN scale. Minimal exposure mode, an
 ambiguous/no match, a failed client family, and unavailable data produce bounded
 unavailable attachment text rather than a network-failure claim.
+
+The collapsed **Mesh** section under the LAN chart shows observed client counts
+and satellite backhaul/status. Expand a node to find its devices by network.
+Counts refer to the same snapshot; stale and partial inventory are labeled, and
+unknown associations are not guessed. No IPs or MACs are displayed in the section.
 
 A topology view is intentionally deferred. The probe-host attachment and change
 markers answer the high-value current and temporal questions without a
