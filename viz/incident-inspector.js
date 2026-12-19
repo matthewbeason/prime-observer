@@ -13,6 +13,7 @@
   const fmt = value => valid(time(value)) ? time(value).toLocaleString(undefined, {
     month:"short",day:"numeric",hour:"numeric",minute:"2-digit",second:"2-digit",timeZoneName:"short",
   }) : "Not recorded";
+  const briefTime = value => valid(time(value)) ? time(value).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}) : "—";
   const names = {resolver_probe:"Resolver probes",internet_probe:"Internet probes",gateway_probe:"LAN gateway"};
   const headings = {resolver_probe:"wanResolverHeading",internet_probe:"wanInternetHeading",gateway_probe:"lanHeading"};
   const labels = {active:"Open",recovering:"Recovery unverified",complete:"Recovered"};
@@ -172,12 +173,23 @@
       const degradation = range(start,end);
       const recovery = range(e.recovery_candidate_at,e.recovered_at || data.recovery_progress?.observed_through || p.after?.end);
       selection = {degradation,recovery,id:id || e.id};
-      header(record.title || "Selected incident",fmt(start) + " to " + fmt(end));
-      body.append(el("p",data.operator_brief?.operational_state?.label || labels[e.lifecycle_state] || "State unavailable","incident-callout"));
-      if (e.recovered_at) body.append(el("p","Recovery recorded: " + fmt(e.recovered_at),"small"));
-      if (degradation && !chartAvailable(degradation)) body.append(el("p","Outside the displayed chart window. Recorded evidence is below.","small"));
+      const day = valid(time(start)) ? time(start).toLocaleDateString(undefined,{month:"short",day:"numeric"}) : "";
+      const sameDay = day && valid(time(end)) && time(start).toDateString() === time(end).toDateString();
+      const bounds = sameDay ? day + " · " + briefTime(start) + "–" + briefTime(end) : fmt(start) + " to " + fmt(end);
+      const state = labels[e.lifecycle_state] || "State unavailable";
+      header(record.title || "Selected incident",bounds + " · " + state);
       const metrics = p.during?.representative_metrics;
       const before = p.before?.representative_metrics?.typical_p95_ms, during = metrics?.typical_p95_ms;
+      const facts = [
+        Number.isFinite(metrics?.sustained_bad_count) ? metrics.sustained_bad_count + " sustained bad samples" : null,
+        Number.isFinite(before) && Number.isFinite(during) ? "Typical p95 " + before + " → " + during + " ms" : null,
+      ].filter(Boolean);
+      if (facts.length) body.append(el("p",facts.join(" · "),"incident-summary"));
+      const evidence = el("details",null,"incident-full-evidence");
+      evidence.append(el("summary","Show evidence"));
+      body.append(evidence);
+      if (e.recovered_at) body.append(el("p","Recovery recorded: " + fmt(e.recovered_at),"small"));
+      if (degradation && !chartAvailable(degradation)) body.append(el("p","Outside the displayed chart window.","small"));
       claim(data,"Why it opened",[
         p.during?.summary,
         Number.isFinite(before) && Number.isFinite(during) ? "Typical p95: " + before + " ms before, " + during + " ms during." : null,
@@ -215,6 +227,7 @@
         fmt(item.timestamp) + " · " + (item.title || "Recorded event") + ". " + (item.summary || ""));
       list("Checks to run if it recurs",arr(data.evidence_argument?.verification_steps),item => item);
       sourceRecord(data);
+      while (evidence.nextSibling) evidence.append(evidence.nextSibling);
       refresh();
     }
     function renderHistory() {
@@ -289,13 +302,13 @@
       const result = items.map(item => ({
         id:idOf(item),group:item.target_class,choice:{mode:"incident",event:idOf(item)},
         interval:range(item.first_anomalous_at,item.recovered_at),
-        label:(names[item.target_class] || "Incident") + " · " + fmt(item.first_anomalous_at),
+        label:names[item.target_class] || "Incident",status:"Recovered",
       }));
       const e = current?.selected_event;
       if (e && (e.lifecycle_state !== "complete" ||
           !items.some(i => time(i.recovered_at)?.getTime() === time(e.recovered_at)?.getTime() && i.target_class === e.target_class))) {
         result.push({id:e.id,group:e.target_class,choice:currentChoice,label:current.incident_record?.title || "Current incident",
-          interval:range(e.first_anomalous_at,e.recovered_at || e.last_anomalous_at)});
+          status:labels[e.lifecycle_state] || "State unavailable",interval:range(e.first_anomalous_at,e.recovered_at || e.last_anomalous_at)});
       }
       return result.filter(s => s.id && s.interval && s.interval.end >= from && s.interval.start <= to);
     }

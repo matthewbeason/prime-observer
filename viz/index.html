@@ -841,23 +841,23 @@
         <h3 id="heatmapHeading">Internet instability timeline</h3>
         <div class="legend" id="heatmapLegend">
           Composite WAN evidence: internet + resolver probes • 15‑minute buckets •
-          <span class="legend-swatch sustained" aria-hidden="true"></span>sustained Python-classified degradation after learned comparison and guardrails •
+          <span class="legend-swatch sustained" aria-hidden="true"></span>sustained degradation •
           <span class="legend-swatch turbulence" aria-hidden="true"></span>turbulence •
-          click a bucket to inspect the same interval across the evidence panel and all three charts
+          tap a bucket to pin the interval
         </div>
       </div>
       <div class="heatmap-scroll">
         <svg id="heatmap" width="1100" height="180" role="group" aria-labelledby="heatmapHeading heatmapLegend"></svg>
       </div>
       <div class="panel-footer" id="incidentHistoryBar">
-        <span class="small">Click a bucket to pin a 15-minute interval. Select an <strong>incident bar above the heatmap</strong> to open its explanation here.</span>
+        <span class="small">Click a bucket to pin a 15-minute interval. Tap an <strong>incident bar</strong> for a summary.</span>
         <button type="button" class="button-link" id="incidentHistoryButton" aria-controls="incidentInspector">Incident history</button>
       </div>
     </div>
 
     <aside class="viz-panel primary" id="incidentInspector" aria-labelledby="incidentInspectorTitle" hidden>
       <div class="incident-top">
-        <div class="panel-kicker">Investigation</div>
+        <div class="panel-kicker">Incident summary</div>
         <div>
           <button type="button" class="button-link" id="incidentInspectorHistory">History</button>
           <button type="button" class="button-link" id="incidentInspectorClose">Close</button>
@@ -938,7 +938,6 @@
         <div class="legend" id="lanLegend">Gateway latency remains the measured LAN series • purple points = historical Mesh changes aligned to nearby measured LAN observations • temporal alignment does not establish cause</div>
       </div>
       <svg id="lan" width="1100" height="250" role="img" aria-labelledby="lanHeading lanLegend"></svg>
-      <div class="panel-footer" id="probeAttachmentLegend" hidden>Terminus attachment samples: blue = main router, purple = satellite, gray = unknown. Diamonds mark observed changes, not exact transition times.</div>
       <div class="panel-footer">Data: <span class="mono">latest.csv</span> • Refresh: 5s</div>
       <details id="meshInventory" class="mesh-inventory">
         <summary><strong>Mesh</strong><span id="meshInventoryStatus" class="small">Waiting for data</span></summary>
@@ -3161,12 +3160,6 @@
       return "No sustained WAN target-group degradation";
     }
 
-    function targetGroupEvidenceLine(bucket, targetClass, label){
-      const group = bucket?.groups?.[targetClass] || emptyBucketGroupSummary();
-      const state = group.isBadBucket ? "sustained bad" : (group.isTurbulence ? "turbulence" : "no sustained degradation");
-      return `${label}: ${state} (${group.bad} sustained bad / ${group.rawBad} operator-bad / ${group.absoluteExcursions ?? 0} absolute excursions / ${group.total} total)`;
-    }
-
     function selectedBucketEvidence(bucket, internetSeries, resolverSeries, lanSeries){
       if (bucket?.selectedEvidence) return bucket.selectedEvidence;
       return null;
@@ -3327,46 +3320,20 @@
           .style("cursor", "pointer")
           .on("click", (ev, d) => {
             ev.stopPropagation();
+            tipHide();
             applySelectedBucket(d);
           })
           .on("keydown", (ev, d) => {
             if (ev.key === "Enter" || ev.key === " "){
               ev.preventDefault();
               ev.stopPropagation();
+              tipHide();
               applySelectedBucket(d);
             }
           })
-          .on("mousemove", (ev, d) => {
-            const cls = d.isBadBucket ? "Sustained bad" : (d.isTurbulence ? "Turbulence" : "Calm");
-            const episodeDetails = Array.isArray(d.episodeObservations) && d.episodeObservations.length
-              ? `<div class="section">
-                   <div class="list-line muted">Episode observations:</div>
-                   ${d.episodeObservations.map(observation => {
-                      const facts = observation.supportingFacts.slice(0, 2).map(item => `<div class="list-line muted">${item}</div>`).join("");
-                      return `<div class="list-line"><span class="strong">${observation.label}</span>: ${observation.explanation || "Observation-backed interval."}</div>${facts}`;
-                    }).join("")}
-                 </div>`
-              : "";
-            const html = `<div class="t"><b>${pathTagLabel(d.phase)}</b> • ${d.t.toLocaleTimeString(undefined,{hour12:true,hour:"numeric",minute:"2-digit"})}–${d.t2.toLocaleTimeString(undefined,{hour12:true,hour:"numeric",minute:"2-digit"})}</div>
-                          <div class="headline">${cls}</div>
-                          <div class="list-line">${d.evidenceLabel || compositeEvidenceLabel(d)}</div>
-                          <div class="section">
-                            <div class="list-line">Composite sustained bad rate: <span class="strong">${(d.rate*100).toFixed(1)}%</span> (${d.bad}/${d.total})</div>
-                            <div class="list-line">Composite operator-bad rate: <span class="strong">${(d.rawRate*100).toFixed(1)}%</span> (${d.rawBad}/${d.total})</div>
-                            <div class="list-line">Composite absolute excursions: <span class="strong">${d.absoluteExcursions ?? 0}</span>/${d.total}</div>
-                          </div>
-                          <div class="section">
-                            <div class="list-line">${targetGroupEvidenceLine(d, "internet_probe", "Internet probes")}</div>
-                            <div class="list-line">${targetGroupEvidenceLine(d, "resolver_probe", "Resolver probes")}</div>
-                            <div class="list-line muted">Absolute threshold reasons: p95 ${d.p95Bad}, jitter ${d.jitterBad}, loss ${d.lossBad}</div>
-                            <div class="list-line muted">Max raw run within a WAN target group: ${d.maxRawRun}</div>
-                          </div>
-                          ${episodeDetails}
-                          ${selectedBucketEvidenceHtml(currentVizState ? selectedBucketEvidence(d, currentVizState.internetSeriesMarked, currentVizState.resolverSeriesMarked, currentVizState.lanSeries) : null)}
-                          <div class="section"><div class="list-line muted">Click to highlight this interval across WAN internet, WAN resolver, and LAN gateway charts. Chart lines show p95 only.</div></div>`;
-          tipShow(html, ev.clientX, ev.clientY);
-        })
-          .on("mouseleave", () => tipHide());
+          .on("pointerenter pointermove", (ev, d) => tipShow(heatmapTooltipHtml(d), ev.clientX, ev.clientY))
+          .on("focus", (ev, d) => chartTipOnFocus(ev, heatmapTooltipHtml(d)))
+          .on("pointerleave blur", tipHide);
 
         g.append("text").attr("x", 0).attr("y", y0 - 4).attr("fill", "var(--muted-strong)").attr("font-size", 12).attr("font-weight", 800).attr("aria-hidden", "true").text(pathLabel(phase));
         g.append("line").attr("x1", 0).attr("x2", innerW).attr("y1", y0 + rowH - 8).attr("y2", y0 + rowH - 8).attr("stroke", "var(--border)").attr("aria-hidden", "true");
@@ -3399,19 +3366,46 @@
         .attr("role","button").attr("tabindex",0).attr("focusable","true")
         .attr("aria-controls","incidentInspector")
         .attr("aria-pressed",d => incidentInspector.isSelected(d) ? "true" : "false")
-        .attr("aria-label",d => d.label)
-        .on("click",(ev,d) => { ev.stopPropagation(); incidentInspector.open(d.choice,{trigger:ev.currentTarget}); })
+        .attr("aria-label",d => `${d.label}, ${d.status}, ${to12h(d.interval.start)} to ${to12h(d.interval.end)}`)
+        .on("click",(ev,d) => { ev.stopPropagation(); tipHide(); incidentInspector.open(d.choice,{trigger:ev.currentTarget}); })
         .on("keydown",(ev,d) => {
           if (ev.key !== " " && ev.key !== "Enter") return;
-          ev.stopPropagation(); ev.preventDefault(); incidentInspector.open(d.choice,{trigger:ev.currentTarget});
+          ev.stopPropagation(); ev.preventDefault(); tipHide(); incidentInspector.open(d.choice,{trigger:ev.currentTarget});
         })
-        .append("title").text(d => d.label);
+        .on("pointerenter pointermove",(ev,d) => tipShow(incidentTooltipHtml(d),ev.clientX,ev.clientY))
+        .on("focus",(ev,d) => chartTipOnFocus(ev,incidentTooltipHtml(d)))
+        .on("pointerleave blur",tipHide);
       svg.on("click", () => {
         if (selectedBucketKey !== null) clearSelectedBucket();
       });
 
       g.append("g").attr("transform", `translate(0,${innerH})`).attr("aria-hidden", "true").call(axis).selectAll("text").attr("fill","var(--muted)");
       g.selectAll(".domain, .tick line").attr("stroke","var(--chart-axis)").attr("aria-hidden", "true");
+    }
+
+    function chartTipOnFocus(event, html){
+      const bounds = event.currentTarget.getBoundingClientRect();
+      tipShow(html, bounds.left + bounds.width / 2, bounds.bottom);
+    }
+
+    function heatmapTooltipHtml(bucket){
+      const state = bucket.isBadBucket ? "Sustained degradation" : bucket.isTurbulence ? "Turbulence" : "Calm";
+      const groups = [["Internet","internet_probe"],["Resolver","resolver_probe"]].map(([label, key]) => {
+        const group = bucket.groups?.[key];
+        if (!group?.total) return label + ": no samples";
+        const count = bucket.isBadBucket ? group.bad : group.rawBad;
+        return label + ": " + count + "/" + group.total;
+      }).join(" · ");
+      const metric = bucket.isBadBucket ? "sustained bad samples" : "anomalous samples";
+      return `<div class="t">${toShortTime(bucket.t)}–${toShortTime(bucket.t2)}</div>
+        <div class="headline">${state}</div><div class="list-line">${groups}</div>
+        <div class="list-line muted">${metric}</div>`;
+    }
+
+    function incidentTooltipHtml(span){
+      return `<div class="t">${escapeTooltipText(span.status)}</div>
+        <div class="headline">${escapeTooltipText(span.label)}</div>
+        <div class="list-line muted">${toShortTime(span.interval.start)}–${toShortTime(span.interval.end)}</div>`;
     }
 
     function computeRawSpikeMarkers(wanSeries){ return wanSeries.filter(d => d.rawBad && !d.isBad).map(d => ({ ...d })); }
@@ -3505,20 +3499,13 @@
 
       const probe = svgSel === "#lan" ? opts.meshHistory?.probe_attachment : null;
       const showProbe = Array.isArray(probe?.samples) && probe.samples.length > 0;
-      const stripHeight = showProbe ? 26 : 0;
-      if (svgSel === "#lan"){
-        document.getElementById("probeAttachmentLegend").hidden = !showProbe;
-        document.getElementById("lanLegend").textContent = showProbe
-          ? "Gateway latency above; Terminus’s observed mesh path below. Shared timing does not establish cause."
-          : "Gateway latency remains the measured LAN series • purple points = historical Mesh changes aligned to nearby measured LAN observations • temporal alignment does not establish cause";
-      }
       const metrics = measureSvg(svgSel, {
-        desktopHeight: (svgSel === "#wanInternet" ? 300 : 250) + stripHeight,
-        mobileHeight: (svgSel === "#wanInternet" ? 250 : 220) + stripHeight
+        desktopHeight: svgSel === "#wanInternet" ? 300 : 250,
+        mobileHeight: svgSel === "#wanInternet" ? 250 : 220
       });
       const w = metrics.width;
       const h = metrics.height;
-      const pad = { l: 52, r: 18, t: 16, b: 34 + stripHeight };
+      const pad = { l: 52, r: 18, t: 16, b: 34 };
       const innerW = w - pad.l - pad.r;
       const innerH = h - pad.t - pad.b;
       const g = svg.append("g").attr("transform", `translate(${pad.l},${pad.t})`);
@@ -3598,35 +3585,6 @@
       if (seriesArr.length) g.append("g").call(d3.axisLeft(y).ticks(6).tickSizeOuter(0)).selectAll("text").attr("fill","var(--muted)");
       g.selectAll(".domain, .tick line").attr("stroke", "var(--chart-axis)").attr("aria-hidden", "true");
 
-      if (showProbe){
-        const strip = g.append("g").attr("class", "probe-attachment-strip")
-          .attr("transform", `translate(0,${innerH + 29})`);
-        strip.append("rect").attr("width", innerW).attr("height", 15)
-          .attr("rx", 3).attr("fill", "var(--border)").attr("fill-opacity", 0.35);
-        if (selectedInterval){
-          const left = Math.max(0, x(selectedInterval.start));
-          const right = Math.min(innerW, x(selectedInterval.end));
-          if (right > left) strip.append("rect").attr("x", left).attr("width", right - left)
-            .attr("height", 15).attr("fill", "var(--chart-selection-fill)")
-            .attr("stroke", "var(--chart-selection)");
-        }
-        const inView = item => {
-          const at = parseTs(item?.at || "");
-          return at && at >= xDomain[0] && at <= xDomain[1];
-        };
-        const colors = {router: "var(--accent)", satellite: "var(--chart-mesh)", unknown: "var(--muted)"};
-        strip.selectAll(".probe-sample").data(probe.samples.filter(inView)).join("line")
-          .attr("class", "probe-sample")
-          .attr("x1", d => x(parseTs(d.at))).attr("x2", d => x(parseTs(d.at)))
-          .attr("y1", 3).attr("y2", 12)
-          .attr("stroke", d => colors[d.role] || colors.unknown).attr("stroke-width", 2)
-          .append("title").text(d => `${toShortTime(parseTs(d.at))}: ${d.label}`);
-        strip.selectAll(".probe-change").data((probe.changes || []).filter(inView)).join("path")
-          .attr("class", "probe-change").attr("d", d => d3.symbol().type(d3.symbolDiamond).size(32)())
-          .attr("transform", d => `translate(${x(parseTs(d.at))},7.5)`)
-          .attr("fill", "var(--ink)")
-          .append("title").text(d => `${d.label} between ${toShortTime(parseTs(d.from))} and ${toShortTime(parseTs(d.at))}`);
-      }
       if (!seriesArr.length) return;
 
       const byPhase = d3.group(seriesArr, d=>d.phase || "FIBER");
@@ -3722,7 +3680,31 @@
         })
         .on("mouseleave", () => { focus.style("display","none"); tipHide(); });
 
+      if (svgSel === "#lan" && showProbe){
+        const changes = (probe.changes || []).filter(change => {
+          const at = parseTs(change?.at || ""), from = parseTs(change?.from || "");
+          return at && from && from <= at && at >= xDomain[0] && at <= xDomain[1];
+        });
+        document.getElementById("lanLegend").textContent = changes.length
+          ? "Gateway p95 · diamonds mark observed mesh changes"
+          : "Gateway p95 · no recorded mesh changes in this window";
+        const message = d => `${d.label} · observed between ${toShortTime(parseTs(d.from))} and ${toShortTime(parseTs(d.at))}`;
+        const changeTip = d => `<div class="headline">${escapeTooltipText(d.label)}</div>
+          <div class="list-line muted">Observed between ${toShortTime(parseTs(d.from))} and ${toShortTime(parseTs(d.at))}</div>`;
+        const markers = svg.append("g").attr("transform", `translate(${pad.l},${pad.t})`)
+          .selectAll(".probe-change").data(changes).join("g")
+          .attr("class", "probe-change").attr("role","img").attr("tabindex",0)
+          .attr("aria-label",message).attr("transform", d => `translate(${x(parseTs(d.at))},${innerH - 10})`)
+          .on("pointerenter pointermove",(ev,d) => tipShow(changeTip(d),ev.clientX,ev.clientY))
+          .on("focus click",(ev,d) => chartTipOnFocus(ev,changeTip(d)))
+          .on("pointerleave blur",tipHide);
+        markers.append("circle").attr("r",11).attr("fill","transparent");
+        markers.append("path").attr("d",d3.symbol().type(d3.symbolDiamond).size(55))
+          .attr("fill","var(--chart-mesh)").attr("pointer-events","none");
+      }
       if (svgSel === "#lan" && !showProbe){
+        document.getElementById("lanLegend").textContent =
+          "Gateway p95 · purple dots mark reported mesh changes near a latency sample";
         const meshPoints = meshMarkersForLanSeries(opts.meshHistory, seriesArr)
           .filter(item => item.t >= xDomain[0] && item.t <= xDomain[1]);
         const markerLayer = svg.append("g")
