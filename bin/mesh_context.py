@@ -56,6 +56,8 @@ HISTORY_EVENT_LABELS = {
     "collection_became_unavailable": ("collection", "Collection became unavailable"),
     "collection_became_available": ("collection", "Collection became available"),
     "router_state_changed": ("router", "Router state changed"),
+    "router_reboot_observed": ("router", "Router reboot observed"),
+    "router_configuration_changed": ("configuration", "Router configuration changed"),
     "satellite_appeared": ("satellite", "Satellite appeared"),
     "satellite_disappeared": ("satellite", "Satellite disappeared"),
     "satellite_state_changed": ("satellite", "Satellite state changed"),
@@ -115,6 +117,7 @@ def _history_state(state: str, summary: str) -> dict[str, Any]:
             "last_completed_at": None,
             "exposure_modes": [],
         },
+        "configuration_changes": [],
         "change_points": [],
         "timeline_points": [],
         "interval_contexts": [],
@@ -144,6 +147,67 @@ def _history_window(interval_windows: list[dict[str, Any]] | None, generated_at:
     latest = max(end for _, end in parsed)
     maximum_span = max((end - start for start, end in parsed), default=dt.timedelta(minutes=15))
     return earliest - maximum_span, latest + maximum_span, parsed
+
+
+# Only explicitly known non-identifying setting values may leave the history
+# store. Do not pass through raw evidence, arbitrary strings or identifiers.
+_CONFIG_FLAGS = {
+    "wan_configuration.enabled": "WAN enabled",
+    "wan_configuration.dns_enabled_reported": "WAN DNS flag",
+    "lan_configuration.dhcp_enabled": "LAN DHCP",
+    "qos_enabled.enabled": "QoS",
+    "traffic_meter_enabled.enabled": "Traffic meter",
+    "guest_2g_enabled.enabled": "2.4 GHz guest",
+    "guest_5g_enabled.enabled": "5 GHz guest",
+}
+_CONFIG_ENUMS = {
+    "wan_configuration.connection_type": ("WAN connection", {"DHCP", "PPPoE", "Static", "PPTP", "L2TP"}),
+    "wan_configuration.addressing_type": ("WAN addressing", {"DHCP", "Static", "PPPoE"}),
+}
+_CONFIG_SECURITY = {"WPA2/WPA3-Personal", "WPA2-Personal", "WPA3-Personal", "WPA-Personal",
+                    "WPA/WPA2-Personal", "None", "WEP", "WPA2-PSK", "WPA3-SAE"}
+for _group, _band in (("wifi_2g", "2.4 GHz"), ("wifi_5g", "5 GHz")):
+    _CONFIG_FLAGS[f"{_group}.enabled"] = f"{_band} radio"
+    _CONFIG_FLAGS[f"{_group}.broadcast_enabled"] = f"{_band} broadcast"
+    _CONFIG_ENUMS[f"{_group}.security_mode"] = (f"{_band} encryption", _CONFIG_SECURITY)
+
+
+def _configuration_value(key: str, value: Any) -> tuple[str, str] | None:
+    if key in _CONFIG_FLAGS and type(value) is bool:
+        return _CONFIG_FLAGS[key], "On" if value else "Off"
+    if key in _CONFIG_ENUMS:
+        label, accepted = _CONFIG_ENUMS[key]
+        if isinstance(value, str) and value in accepted:
+            return label, value
+    if key == "wan_configuration.mtu" and type(value) is int and 576 <= value <= 9000:
+        return "WAN MTU", str(value)
+    for group, band, maximum in (("wifi_2g", "2.4 GHz", 14), ("wifi_5g", "5 GHz", 196)):
+        if key == f"{group}.configured_channel":
+            if isinstance(value, str) and value == "auto":
+                return f"{band} configured channel", "Auto"
+            if type(value) is int and 1 <= value <= maximum:
+                return f"{band} configured channel", str(value)
+    return None
+
+
+def _configuration_details(raw: Any) -> list[dict[str, str]]:
+    if not isinstance(raw, str) or len(raw) > 16384:
+        return []
+    try:
+        evidence = json.loads(raw)
+    except (ValueError, TypeError):
+        return []
+    if not isinstance(evidence, dict):
+        return []
+    before, after = evidence.get("before"), evidence.get("after")
+    if not isinstance(before, dict) or not isinstance(after, dict) or set(before) != set(after):
+        return []
+    changes = []
+    for key in sorted(before):
+        old, new = _configuration_value(key, before[key]), _configuration_value(key, after[key])
+        if old is not None and new is not None and old[1] != new[1]:
+            changes.append({"label": old[0], "before": old[1], "after": new[1]})
+    return changes
 
 
 def _summarize_history_window(
@@ -360,7 +424,8 @@ def read_mesh_history(
         ).fetchall()
         event_rows = connection.execute(
             """
-            SELECT event_type, observed_at, exposure_mode
+            SELECT event_type, observed_at, exposure_mode, family, entity_type,
+                   CASE WHEN event_type = 'router_configuration_changed' THEN evidence_json END AS configuration_evidence
             FROM events
             WHERE observed_at >= ? AND observed_at < ?
             ORDER BY observed_at, sequence
@@ -401,6 +466,7 @@ def read_mesh_history(
         })
 
     events = []
+    configuration_points: dict[str, list[dict[str, str]]] = {}
     for row in event_rows:
         observed = parse_ts(row["observed_at"])
         event_type = row["event_type"]
@@ -411,6 +477,16 @@ def read_mesh_history(
         ):
             return _history_state("history_schema_rejected", "Mesh history contract is unsupported or invalid.")
         category, label = HISTORY_EVENT_LABELS[event_type]
+        if event_type == "router_configuration_changed":
+            if row["family"] != "router" or row["entity_type"] != "router":
+                continue
+            details = _configuration_details(row["configuration_evidence"])
+            if not details:
+                continue
+            point = configuration_points.setdefault(iso_utc(observed), [])
+            for detail in details:
+                if detail not in point:
+                    point.append(detail)
         events.append({
             "observed": observed,
             "observed_at": iso_utc(observed),
@@ -423,6 +499,8 @@ def read_mesh_history(
 
     grouped: dict[str, dict[str, Any]] = {}
     for item in events:
+        if item["event_type"] == "router_configuration_changed":
+            continue  # drawn separately at its actual observation time
         point = grouped.setdefault(item["observed_at"], {
             "observed_at": item["observed_at"],
             "event_count": 0,
@@ -454,15 +532,17 @@ def read_mesh_history(
             "after": _summarize_history_window(events, snapshots, end, end + span),
         }
         interval_contexts.append(context)
-        during_events = [item for item in events if start <= item["observed"] < end]
+        during_events = [item for item in events if start <= item["observed"] < end
+                         and item["event_type"] != "router_configuration_changed"]
         if during_events:
+            generic_summary = _summarize_history_window(during_events, [], start, end)
             timeline_points.append({
                 "observed_at": during_events[0]["observed_at"],
                 "interval_start": context["start"],
                 "interval_end": context["end"],
                 "event_count": len(during_events),
-                "category_counts": context["during"]["category_counts"],
-                "changes": context["during"]["changes"],
+                "category_counts": generic_summary["category_counts"],
+                "changes": generic_summary["changes"],
                 "exposure_mode": during_events[-1]["exposure_mode"],
                 "lineage_boundary": context["during"]["lineage_boundary"],
             })
@@ -484,6 +564,10 @@ def read_mesh_history(
             "last_completed_at": last,
             "exposure_modes": sorted({item["exposure_mode"] for item in snapshots}),
         },
+        "configuration_changes": [
+            {"observed_at": timestamp, "changes": details}
+            for timestamp, details in configuration_points.items()
+        ],
         "change_points": change_points,
         "timeline_points": timeline_points,
         "interval_contexts": interval_contexts,
@@ -491,7 +575,7 @@ def read_mesh_history(
         "limitations": [
             "Mesh history is temporal correlation evidence only and does not establish causation.",
             "Adjacent exposure or identity lineages are displayed as boundaries, not continuous entity history.",
-            "No source identifiers, snapshot bodies, or event evidence values are copied into this projection.",
+            "No source identifiers, snapshot bodies, or raw event evidence are copied; only allowlisted configuration transitions are displayed.",
         ],
         "provenance": {
             "access_mode": "sqlite_read_only",

@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime as dt
 import importlib.util
 import json
+from contextlib import closing
 import os
 import sqlite3
 import stat
@@ -278,6 +279,39 @@ class MeshContextTests(unittest.TestCase):
             "snapshot_sensitive", "event_sensitive", "192.168.1.50", "evidence_json",
         ):
             self.assertNotIn(forbidden, serialized)
+
+    def test_configuration_event_at_observation_time_minimizes_values(self):
+        history = self.write_history()
+        before = {"wifi_5g.configured_channel": 40, "qos_enabled.enabled": False,
+                  "wifi_2g.security_mode": "PRIVATE-SSID", "unknown.secret": "192.168.1.50"}
+        after = {"wifi_5g.configured_channel": 44, "qos_enabled.enabled": True,
+                 "wifi_2g.security_mode": "WPA2-Personal", "unknown.secret": "secret"}
+        with closing(sqlite3.connect(history)) as db, db:
+            db.execute("UPDATE events SET event_type='router_configuration_changed', family='router', entity_type='router', evidence_json=? WHERE sequence=2",
+                       (json.dumps({"before": before, "after": after, "current_snapshot_id": "private"}),))
+        projected = read_mesh_history(history, generated_at=NOW, interval_windows=[
+            {"t": "2026-08-24T00:30:00Z", "t2": "2026-08-24T00:45:00Z"}
+        ])
+        self.assertEqual(projected["state"], "available")
+        self.assertEqual(projected["configuration_changes"], [{
+            "observed_at": "2026-08-24T00:35:00Z",
+            "changes": [{"label": "QoS", "before": "Off", "after": "On"},
+                        {"label": "5 GHz configured channel", "before": "40", "after": "44"}],
+        }])
+        self.assertEqual(projected["timeline_points"], [])
+        self.assertEqual(projected["interval_contexts"][0]["during"]["changes"], ["Router configuration changed"])
+        for forbidden in ("PRIVATE-SSID", "192.168.1.50", "unknown.secret", "current_snapshot_id", "wifi_5g.configured_channel"):
+            self.assertNotIn(forbidden, json.dumps(projected))
+
+    def test_invalid_configuration_evidence_and_reboots_do_not_reject_history(self):
+        history = self.write_history()
+        with closing(sqlite3.connect(history)) as db, db:
+            db.execute("UPDATE events SET event_type='router_configuration_changed', family='router', entity_type='router', evidence_json='malformed' WHERE sequence=2")
+            db.execute("UPDATE events SET event_type='router_reboot_observed', family='router', entity_type='router' WHERE sequence=1")
+        projected = read_mesh_history(history, generated_at=NOW)
+        self.assertEqual(projected["state"], "available")
+        self.assertEqual(projected["configuration_changes"], [])
+        self.assertTrue(any("Router reboot observed" in p["changes"] for p in projected["change_points"]))
 
     def test_history_stat_permission_failure_is_bounded(self):
         with mock.patch.object(Path, "stat", side_effect=PermissionError("Operation not permitted")):

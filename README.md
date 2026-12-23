@@ -355,7 +355,11 @@ attribution, Observations, investigations, deterministic summaries, or the
 investigation renderer. Schema 0.3 `local`/`full`
 artifacts can be matched to the machine running Prime by intersecting private
 local interface addresses in Python. Those addresses, client IDs, MACs, and the
-client friendly name are never copied into `mesh_context.json`.
+client friendly name are never copied into `mesh_context.json`. The existing
+LAN chart shows a small outlined diamond at the observation time of an
+allowlisted router setting transition, with concise before/after details on
+hover, focus or tap. This is temporal evidence, not a diagnosis; no marker is
+invented when there are no recorded changes.
 
 Historical investigation:
 

@@ -3493,6 +3493,23 @@
         ${boundary}<div class="list-line muted">Read-only historical evidence. Temporal alignment does not establish cause.</div>`;
     }
 
+    function configurationMarkers(history, domain){
+      if (history?.state !== "available" || !Array.isArray(history.configuration_changes)) return [];
+      return history.configuration_changes.flatMap(item => {
+        const at = parseTs(item?.observed_at || "");
+        return at && at >= domain[0] && at <= domain[1] && Array.isArray(item.changes) && item.changes.length
+          ? [{at, changes: item.changes}] : [];
+      });
+    }
+
+    function configurationTooltipHtml(point){
+      const details = point.changes.slice(0, 6).map(change =>
+        `<div class="list-line">${escapeTooltipText(change.label)}: ${escapeTooltipText(change.before)} → ${escapeTooltipText(change.after)}</div>`).join("");
+      const more = point.changes.length > 6 ? `<div class="list-line muted">+${point.changes.length - 6} additional settings</div>` : "";
+      return `<div class="t">Router setting change • ${toShortTime(point.at)}</div>${details}${more}
+        <div class="list-line muted">Observed at collection; timing alone is not cause.</div>`;
+    }
+
     function renderLine(svgSel, seriesArr, opts={}) {
       const svg = d3.select(svgSel);
       svg.selectAll("*").remove();
@@ -3687,7 +3704,7 @@
         });
         document.getElementById("lanLegend").textContent = changes.length
           ? "Gateway p95 · diamonds mark observed mesh changes"
-          : "Gateway p95 · no recorded mesh changes in this window";
+          : "Gateway p95 · no recorded probe attachment changes in this window";
         const message = d => `${d.label} · observed between ${toShortTime(parseTs(d.from))} and ${toShortTime(parseTs(d.at))}`;
         const changeTip = d => `<div class="headline">${escapeTooltipText(d.label)}</div>
           <div class="list-line muted">Observed between ${toShortTime(parseTs(d.from))} and ${toShortTime(parseTs(d.at))}</div>`;
@@ -3731,6 +3748,27 @@
           })
           .on("mouseleave", tipHide)
           .on("blur", tipHide);
+      }
+      if (svgSel === "#lan"){
+        const configPoints = configurationMarkers(opts.meshHistory, xDomain);
+        if (configPoints.length){
+          document.getElementById("lanLegend").textContent += " · outlined diamond = router setting change";
+          const configLayer = svg.append("g")
+            .attr("transform", `translate(${pad.l},${pad.t})`)
+            .attr("class", "configuration-markers");
+          const marks = configLayer.selectAll(".configuration-change").data(configPoints).join("g")
+            .attr("class", "configuration-change")
+            .attr("transform", d => `translate(${x(d.at)},9)`)
+            .attr("role", "img").attr("tabindex", 0).style("cursor", "pointer")
+            .attr("aria-label", d => `Router setting change observed ${toShortTime(d.at)}: ${d.changes.map(c => `${c.label} ${c.before} to ${c.after}`).join("; ")}`)
+            .on("pointerenter pointermove", (ev,d) => tipShow(configurationTooltipHtml(d), ev.clientX, ev.clientY))
+            .on("focus click", (ev,d) => chartTipOnFocus(ev, configurationTooltipHtml(d)))
+            .on("pointerleave blur", tipHide);
+          marks.append("circle").attr("r", 11).attr("fill", "transparent");
+          marks.append("path").attr("d", d3.symbol().type(d3.symbolDiamond).size(70))
+            .attr("fill", "var(--surface)").attr("stroke", "var(--chart-mesh)")
+            .attr("stroke-width", 1.8).attr("pointer-events", "none");
+        }
       }
     }
 

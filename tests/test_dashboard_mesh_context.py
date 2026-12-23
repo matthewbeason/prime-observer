@@ -217,3 +217,31 @@ class DashboardMeshMarkerMatchingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ConfigurationMarkerTests(unittest.TestCase):
+    def test_exact_time_inside_chart_and_short_escaped_tooltip(self):
+        html = INDEX.read_text(encoding="utf-8")
+        code = "\n".join(extract_function(html, "function " + name) for name in
+                         ("configurationMarkers", "configurationTooltipHtml", "escapeTooltipText"))
+        script = code + """
+function parseTs(v){ const d = new Date(v); return Number.isFinite(d.getTime()) ? d : null; }
+function toShortTime(d){ return d.toISOString().slice(11,16); }
+const history = {state:"available", configuration_changes:[
+  {observed_at:"2026-12-23T10:05:37Z",changes:[{label:"5 GHz configured channel",before:"40",after:"44"}]},
+  {observed_at:"2026-12-23T11:00:00Z",changes:[{label:"QoS",before:"Off",after:"On"}]},
+  {observed_at:"2026-12-23T10:10:00Z",changes:[]}
+]};
+const domain = [new Date("2026-12-23T10:00:00Z"),new Date("2026-12-23T10:30:00Z")];
+const marks = configurationMarkers(history,domain);
+const tip = configurationTooltipHtml(marks[0]);
+const unsafe = configurationTooltipHtml({at:marks[0].at,changes:[{label:"<script>",before:"a",after:"b"}]});
+console.log(JSON.stringify({marks, tip, unsafe, missing:configurationMarkers({state:"missing"},domain)}));
+"""
+        result = json.loads(subprocess.check_output(["node", "-e", script], text=True))
+        self.assertEqual(len(result["marks"]), 1)
+        self.assertEqual(result["marks"][0]["at"], "2026-12-23T10:05:37.000Z")
+        self.assertIn("40 → 44", result["tip"])
+        self.assertIn("timing alone is not cause", result["tip"])
+        self.assertIn("&lt;script&gt;", result["unsafe"])
+        self.assertEqual(result["missing"], [])

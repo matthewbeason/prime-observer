@@ -220,8 +220,15 @@ Stage ownership:
   no, for causation, health, attribution, Observation, investigation, or
   deterministic summary semantics
 - Historical: `history_evidence` is a bounded read-only projection of Mesh
-  history schema 0.1. It copies no canonical snapshot JSON, evidence JSON,
+  history schema 0.1. It copies no canonical snapshot JSON, raw evidence JSON,
   source IDs, entity IDs, identity epochs, or lineage IDs and writes no history.
+  `configuration_changes` contains only allowlisted, type-checked setting labels
+  and before/after display values with the exact collection observation time.
+  Malformed or unsupported configuration details do not produce a marker; do
+  not infer cause, exact setting-change time, or operating channel from a
+  configured-channel value. The LAN chart places an outlined diamond at the
+  observation time, independent of probe attachment or measured latency
+  samples. No marker is displayed when no verified change was observed.
 - UI boundary: `lan_evidence` is an address-, MAC-, client-name-, and stable-ID-
   free presentation projection for the LAN panel. Its `probe_host` block may
   contain the local associated-node display name plus medium, band, raw relative
