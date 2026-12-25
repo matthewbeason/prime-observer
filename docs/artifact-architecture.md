@@ -671,3 +671,13 @@ Before adding an artifact, confirm:
 If those answers are not clear from repository evidence, mark the proposal:
 
 `Needs Matthew Review`
+
+## Cloud Services (optional)
+
+`bin/fetch_cloud_services.py` projects per-account/application hourly histories
+and deterministic capacity, financial, and anomaly state into
+`viz/cloud_services.json`. The source history is the bounded local
+`data/cloud_services_live.json`; both are ignored. The explicitly enabled
+fixture has distinct storage and renderer artifacts. Cloud Services does not
+participate in network health, semantic authority, or incident boundaries. See
+[Cloud Services](cloud-services.md) for the detailed contract.

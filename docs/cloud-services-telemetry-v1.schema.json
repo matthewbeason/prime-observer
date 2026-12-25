@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Prime Observer Cloud Services aggregate telemetry v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "scope",
+    "interval_seconds",
+    "buckets"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "scope": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,80}$"
+    },
+    "interval_seconds": {
+      "const": 3600
+    },
+    "buckets": {
+      "type": "array",
+      "maxItems": 2160,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "start",
+          "metrics"
+        ],
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:00:00(?:\\.0{1,6})?Z$"
+          },
+          "metrics": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "ai_fallbacks": {
+                "$ref": "#/$defs/count"
+              },
+              "application_rate_limits": {
+                "$ref": "#/$defs/count"
+              },
+              "authenticated_neurons": {
+                "$ref": "#/$defs/metricNumber"
+              },
+              "authenticated_scans": {
+                "$ref": "#/$defs/count"
+              },
+              "availability_pct": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 100
+              },
+              "cards_processed_by_ai": {
+                "$ref": "#/$defs/count"
+              },
+              "database_hits": {
+                "$ref": "#/$defs/count"
+              },
+              "database_lookups": {
+                "$ref": "#/$defs/count"
+              },
+              "database_misses": {
+                "$ref": "#/$defs/count"
+              },
+              "duplicates": {
+                "$ref": "#/$defs/count"
+              },
+              "external_api_lookups": {
+                "$ref": "#/$defs/count"
+              },
+              "failed_scans": {
+                "$ref": "#/$defs/count"
+              },
+              "guest_neurons": {
+                "$ref": "#/$defs/metricNumber"
+              },
+              "guest_scans": {
+                "$ref": "#/$defs/count"
+              },
+              "inference_errors": {
+                "$ref": "#/$defs/count"
+              },
+              "inference_requests": {
+                "$ref": "#/$defs/count"
+              },
+              "input_tokens": {
+                "$ref": "#/$defs/count"
+              },
+              "latency_p50_ms": {
+                "$ref": "#/$defs/metricNumber"
+              },
+              "latency_p95_ms": {
+                "$ref": "#/$defs/metricNumber"
+              },
+              "latency_p99_ms": {
+                "$ref": "#/$defs/metricNumber"
+              },
+              "neurons": {
+                "$ref": "#/$defs/metricNumber"
+              },
+              "neurons_by_model": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "maxProperties": 100,
+                    "propertyNames": {
+                      "pattern": "^[@a-zA-Z0-9_./:-]{1,120}$"
+                    },
+                    "additionalProperties": {
+                      "$ref": "#/$defs/nonnegativeNumber"
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "other_usage_usd": {
+                "$ref": "#/$defs/metricNumber"
+              },
+              "output_tokens": {
+                "$ref": "#/$defs/count"
+              },
+              "rate_limited_requests": {
+                "$ref": "#/$defs/count"
+              },
+              "reported_usage_usd": {
+                "$ref": "#/$defs/metricNumber"
+              },
+              "scans": {
+                "$ref": "#/$defs/count"
+              },
+              "successful_scans": {
+                "$ref": "#/$defs/count"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "count": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 1000000000000000
+    },
+    "metricNumber": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 1000000000000000
+    },
+    "nonnegativeNumber": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000000000000
+    }
+  }
+}

@@ -71,3 +71,10 @@ viz/investigation_catalog.json
 viz/investigations/
 viz/*.json.tmp
 viz/*.csv.tmp
+
+# Optional Cloud Services configuration, secrets and renderer artifacts
+/cloud-services.json
+/.env.cloud_services
+/viz/cloud_services.json
+/viz/cloud_services_synthetic.json
+/viz/.cloud-*

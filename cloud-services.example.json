@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "enabled": false,
+  "accounts": [
+    {
+      "id": "sheldon-cloudflare",
+      "name": "Sheldon — Cloudflare",
+      "provider": "cloudflare",
+      "enabled": false,
+      "account_id": "",
+      "token_ref": "CLOUD_SERVICES_SHELDON_ANALYTICS_TOKEN",
+      "collection_interval_minutes": 30,
+      "all_usage_from_applications": false,
+      "neuron_basis": "estimated",
+      "telemetry_url": "",
+      "telemetry_token_ref": "CLOUD_SERVICES_SHELDON_ACCOUNT_TELEMETRY_TOKEN",
+      "pricing": {
+        "plan": "paid",
+        "daily_neurons": 10000,
+        "base_usd": 5,
+        "overage_usd_per_1000": 0.011,
+        "budget_usd": 15,
+        "reset_hour_utc": 0,
+        "billing_day": 1
+      },
+      "recovery": {
+        "detection_observations": 2,
+        "recovery_observations": 3,
+        "recovery_ratio": 0.6,
+        "threshold_ratios": {"budget_risk": 0.9}
+      },
+      "thresholds": {
+        "allocation_pct": 80,
+        "budget_pct": 100,
+        "inference_increase_pct": 40,
+        "db_hit_drop_points": 15,
+        "neurons_per_scan_increase_pct": 30,
+        "guest_neuron_gap_points": 20,
+        "error_rate_pct": 5,
+        "latency_p95_ms": 1000
+      },
+      "applications": [
+        {
+          "id": "card-vault-pro",
+          "name": "Card Vault Pro",
+          "owner": "Sheldon",
+          "environment": "Production",
+          "url": "https://drop-d89f5b0d-6bd.sheldon-beason.workers.dev/",
+          "enabled": false,
+          "worker_name": "",
+          "neuron_basis": "estimated",
+          "expected_baseline": {},
+          "telemetry_url": "",
+          "telemetry_token_ref": "CLOUD_SERVICES_CARD_VAULT_TELEMETRY_TOKEN"
+        }
+      ]
+    }
+  ]
+}

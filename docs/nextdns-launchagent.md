@@ -67,3 +67,9 @@ The generated summaries and log can be removed separately if needed:
 ```bash
 rm -f viz/nextdns_summary.json viz/internet_conditions.json viz/aps_power_context.json logs/nextdns-refresh.log
 ```
+
+The same optional context refresh also runs `bin/fetch_cloud_services.py`,
+which produces `viz/cloud_services.json`. Live collection is disabled by default
+and uses credential references in ignored `.env.cloud_services` and
+`cloud-services.json`. See [Cloud Services](cloud-services.md). The synthetic
+fixture is explicitly invoked and never runs through the scheduled wrapper.

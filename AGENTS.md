@@ -100,6 +100,9 @@ If something cannot be supported from the repository, mark it:
   evidence for the renderer. A schema 0.3 local-address match may expose only
   the associated node's local display name and qualified attachment facts; it
   never persists client addresses, MACs, IDs, or client names in LAN evidence.
+- `bin/fetch_cloud_services.py` optionally projects local Cloud Services telemetry
+  and deterministic capacity, finance and incident state; synthetic mode is
+  explicitly separate. See `docs/cloud-services.md`.
 - `viz/index.html` renders the dashboard from generated local artifacts.
 - `viz/investigate.html` renders historical investigation evidence.
 
@@ -154,6 +157,9 @@ These are local/generated artifacts and must not be committed:
 - `.env.nextdns`
 - `.env.cloudflare`
 - `.env.application_experience`
+- `.env.cloud_services`, `cloud-services.json`
+- `viz/cloud_services.json`, `viz/cloud_services_synthetic.json`
+- `data/cloud_services_live.json`, `data/cloud_services_synthetic.json`
 
 ## Validation
 
@@ -167,7 +173,7 @@ See `docs/validation.md` for the canonical validation guide.
 For code changes, also run validation appropriate to the affected area. Use the
 existing tests and scripts in the repository as the guide.
 
-The project currently has 568 tests. Test count is not a goal;
+Run `python3 -m unittest discover -s tests` for the full suite. Test count is not a goal;
 focus test maintenance on unique/high-value coverage, removal of duplicate or
 obsolete tests, integration coverage, and a small set of critical browser smoke
 checks. Do not add tests merely to grow the count, and do not delete tests

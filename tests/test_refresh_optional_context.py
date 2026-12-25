@@ -18,6 +18,12 @@ class RefreshOptionalContextTest(unittest.TestCase):
         self.base = Path(self.tmp.name)
         (self.base / "bin").mkdir(parents=True)
         self.log_path = self.base / "refresh.log"
+        order_file = self.base / "order.txt"
+        self.write_python_script(
+            "fetch_cloud_services.py",
+            "from pathlib import Path\n"
+            f'Path(r"{order_file}").open("a").write("cloud\\n")\n',
+        )
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -88,12 +94,13 @@ class RefreshOptionalContextTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertEqual(
             order_file.read_text().splitlines(),
-            ["nextdns", "cloudflare", "aps", "application"],
+            ["nextdns", "cloudflare", "aps", "application", "cloud"],
         )
         self.assertIn("Starting NextDNS summary refresh.", result.stdout)
         self.assertIn("Starting Internet Conditions refresh.", result.stdout)
         self.assertIn("Starting APS power context refresh.", result.stdout)
         self.assertIn("Starting Application Experience refresh.", result.stdout)
+        self.assertIn("Starting Cloud Services refresh.", result.stdout)
         self.assertNotIn("assistant", result.stdout.lower())
         self.assertNotIn("model", result.stdout.lower())
         self.assertIn("Optional context refresh finished.", result.stdout)
@@ -141,7 +148,7 @@ class RefreshOptionalContextTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertEqual(
             order_file.read_text().splitlines(),
-            ["nextdns", "cloudflare", "aps", "application"],
+            ["nextdns", "cloudflare", "aps", "application", "cloud"],
         )
         self.assertIn("non-fatal exit code 2", result.stdout)
 
@@ -188,7 +195,7 @@ class RefreshOptionalContextTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertEqual(
             order_file.read_text().splitlines(),
-            ["nextdns", "cloudflare", "aps", "application"],
+            ["nextdns", "cloudflare", "aps", "application", "cloud"],
         )
         self.assertIn("non-fatal exit code 3", result.stdout)
 
@@ -209,7 +216,7 @@ class RefreshOptionalContextTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertEqual(
             order_file.read_text().splitlines(),
-            ["nextdns", "cloudflare", "aps", "application"],
+            ["nextdns", "cloudflare", "aps", "application", "cloud"],
         )
         self.assertIn("Application Experience refresh completed with non-fatal exit code 5.", result.stdout)
 

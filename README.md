@@ -905,7 +905,7 @@ New features should first ask: "Can this be communicated visually?"
 
 ## Testing
 
-The project currently has 593 tests. Test count is not a goal;
+Run `python3 -m unittest discover -s tests` for the full suite. Test count is not a goal;
 the focus is unique, high-value coverage. Test-suite maintenance prioritizes:
 
 - unique/high-value tests
@@ -919,15 +919,23 @@ Do not add tests merely to grow the count, and do not delete tests without
 confirming the behavior is covered elsewhere. See `docs/validation.md` for the
 canonical validation guide.
 
+## Cloud Services (optional)
+
+Cloud Services adds Cloudflare Worker invocation analytics, application-reported
+metrics, account-level AI capacity and cost estimates, robust operational
+baselines, grouped local incidents, and coverage-aware financial scenarios.
+The dashboard links to a dedicated cloud view using local generated artifacts.
+Live monitoring is disabled by default. See [Cloud Services setup, telemetry
+contract and synthetic preview](docs/cloud-services.md).
+
 ## What This Is Not
 
 Prime Observer is not:
 
 - a full DNS analytics platform
 - a SIEM
-- a cloud monitoring product
 - a replacement for packet captures or detailed network forensics
-- an alerting system
+- an external notification system
 - an AI-driven diagnosis engine
 
 It is a focused local dashboard for understanding whether network behavior is healthy, unusual, attributable, sustained, and likely noticeable.

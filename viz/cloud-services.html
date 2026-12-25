@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Cloud Services · Prime Observer</title>
+  <link rel="icon" href="data:,">
+  <script src="./theme.js"></script>
+  <link rel="stylesheet" href="./theme.css">
+  <link rel="stylesheet" href="./cloud-services.css">
+  <script defer src="./d3.min.js"></script>
+  <script defer src="./cloud-services.js"></script>
+</head>
+<body>
+<main class="page-shell">
+  <header class="cloud-header">
+    <div><p class="brand">Prime Observer</p><h1>Cloud Services</h1></div>
+    <nav aria-label="Dashboard navigation">
+      <a href="./index.html">Network</a>
+      <a id="modeLink" href="./cloud-services.html?synthetic=1">Synthetic preview</a>
+      <label class="theme-control" hidden>Theme <select id="themePreference"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+    </nav>
+  </header>
+  <section id="cloudOverview" hidden aria-label="Monitoring context" class="context-bar">
+    <label>Account <select id="accountSelect"></select></label>
+    <label>Application <select id="appSelect"></select></label>
+  </section>
+  <p id="cloudStatus" class="status" role="status" aria-live="polite">Loading Cloud Services…</p>
+  <section id="cloudDetail" hidden aria-label="Operational overview">
+    <article id="executive" class="executive" aria-labelledby="verdictHeading">
+      <div class="executive-main">
+        <div class="verdict-line"><h2 id="verdictHeading"></h2><span id="operationalScope" class="small"></span></div>
+        <h3 id="priorityHeading"></h3>
+        <p id="prioritySummary"></p>
+        <p id="recommendation" class="recommendation"></p>
+        <div id="dimensions" class="dimensions" aria-label="Independent health dimensions"></div>
+      </div>
+      <aside id="executiveFinance" class="executive-finance" aria-label="Account financial exposure"></aside>
+    </article>
+    <div id="capacityCards" class="metric-grid" aria-label="Essential capacity measures"></div>
+    <section class="incidents-section" aria-labelledby="incidentHeading">
+      <div class="section-title"><h2 id="incidentHeading">Incidents</h2><span id="incidentCount" class="small"></span></div>
+      <div id="incidents" class="incident-grid"></div>
+    </section>
+    <section class="evidence-section" aria-labelledby="evidenceHeading">
+      <div class="section-title"><h2 id="evidenceHeading">Supporting evidence</h2><div class="chart-controls">
+        <label>History <select id="rangeSelect"><option value="24">24 hours</option><option value="7" selected>7 days</option><option value="30">30 days</option></select></label>
+        <label>Display time <select id="zoneSelect"><option value="America/Phoenix">Phoenix</option><option value="UTC">UTC</option></select></label>
+      </div></div>
+      <p class="small" id="windowNote"></p>
+      <div id="charts" class="chart-groups"></div>
+    </section>
+    <details class="panel technical" id="technicalDetails"><summary>Technical details and evidence provenance</summary><div id="metricDetails" class="detail-tables"></div></details>
+  </section>
+  <p id="configurationNote" hidden class="panel small">Cloud Services collection is not configured. The synthetic preview is available for reviewing calculations and dashboard behavior.</p>
+</main>
+</body>
+</html>

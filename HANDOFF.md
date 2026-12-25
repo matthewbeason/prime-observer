@@ -231,3 +231,134 @@ When resuming work:
 - What milestone should follow the v0.10.0 release.
 - Whether the repository wants a standing handoff file updated each release or
   only when work pauses midstream.
+
+## Cloud Services implementation checkpoint — December 24, 2026
+
+- Objective: implement the Cloud Services skeleton end to end, with Cloudflare
+  and Card Vault Pro as the initial configured example.
+- Branch `main`, starting and current HEAD `95a2941`. The existing uncommitted
+  continuity review above was preserved. Cloud Services changes are uncommitted
+  for Matthew's review. No release, commit, push or launchd installation occurred.
+- Added provider adapters, normalized hourly metrics, bounded per-mode history,
+  account-level capacity/financial projections, alert lifecycle, application
+  telemetry contract, config examples, and Cloud Services navigation and view.
+  The existing optional context wrapper now invokes the disabled-by-default
+  cloud collector. Production and synthetic histories/artifacts are distinct
+  and ignored; the generated fixture is available for local preview.
+- Verified 608 unit tests (16 new Cloud Services tests), Python compilation,
+  JavaScript syntax, shell syntax, `git diff --check`, disabled and synthetic
+  collectors, and browser smoke over local HTTP. The Cloud Services view
+  rendered eleven charts with range selection, pointer/keyboard inspection,
+  light/dark theme, responsive layout, independent account/application selection,
+  and distinct fixture/production modes in Chromium. The cached WebKit browser
+  also passed the cloud preview, chart inspection, and theme checks.
+  Network heatmap, all three latency charts, tooltips, interval pin/clear, and
+  navigation passed. Existing network artifacts were used for the regression
+  smoke; no network collector or transform change was required.
+- Production access is pending Matthew/Sheldon's independent configuration.
+  The collector requires the account ID, exact Worker name, and an account-scoped
+  Account Analytics Read token. Card Vault must expose the aggregate read-only
+  telemetry endpoint and provide account-wide neuron coverage via an independent
+  account feed or confirmed exhaustive applications. Live API entitlement and
+  response shape remain unverified until configured. No live Cloudflare,
+  DNS, billing, or Card Vault changes were made. External notification delivery
+  is outside the existing local alert mechanism.
+- Next action: review `docs/cloud-services.md`, the disabled configuration
+  examples and the uncommitted changes. Run `python3 bin/fetch_cloud_services.py
+  --synthetic` and open `viz/cloud-services.html?synthetic=1` through the local
+  dashboard HTTP server. When credentials and hooks are independently ready,
+  use the documented live activation steps and verify the first real collection
+  and account coverage before relying on forecasts or financial estimates.
+
+## Cloud Services remediation — December 25, 2026
+
+- Objective: implement all five phases of the independent engineering and UX
+  remediation assignment. Branch `main`, HEAD `95a2941`. The earlier uncommitted
+  Cloud Services implementation, continuity review, and private LAN/HTTP
+  deployment changes were preserved. This checkpoint is uncommitted.
+- Confirmed against the original December 24 fixture before regeneration:
+  allocation day 96,460 vs rolling 24 hours 167,960 neurons; independently
+  recomputed completed-day means 74,280 (30-day) and 211,151.43 (7-day) and
+  healthy weekday median 7,808. These are different windows, and large
+  outliers distorted the previous mean-based comparison. The preceding-day
+  comparison and immediate recovery, all-or-nothing app attribution, and
+  duplicate eleven-chart dashboard were confirmed in code.
+- Implemented matched UTC windows, held median/MAD healthy references with
+  weekday/weekend and hourly context, separate coverage-aware demand scenarios
+  and confidence/backtest evidence, configurable hysteresis and distinct
+  observation streaks, partial-day cost attribution and gaps, separate
+  collection/application/exposure dimensions, deterministic verdict and grouped
+  incidents, scan capacity, reconciled workload/efficiency decomposition and
+  censored-demand handling. Account subscription and daily allowances remain
+  shared once per account. Additional database/framework/LLM/service count: zero.
+- Final synthetic default (simulated December 24 16:20 UTC): both account and
+  app show 94,640 allocation-day neurons and 164,840 rolling 24h neurons;
+  reference 7.21 vs observed 157.74 neurons/scan (21.9×), DB ~78% vs 41%;
+  $20.31 estimated expenditure vs $15 budget, trajectory $34.94, healthy
+  return $20.39, sustained elevated $38.60. Three grouped incidents, efficiency
+  detected at simulated December 21 16:20 UTC and active for 72h; the estimated
+  historical onset remains separate. Decomposition: +157,135.21 neurons =
+  −169.45 volume +157,304.66 unit-efficiency +0 residual (rounded). Estimated
+  included scans ~63 vs ~1,387 at healthy efficiency, loss ~1,323.
+- Mathematical validation: 24k-neuron paid day plus zero day produces $0.154
+  AI charges. Two apps whose known hourly contributions are 600 and 400
+  neurons, with one missing hour for the second, receive $0.0924 and $0.0590333
+  respectively on a complete 24k-neuron account day; $0.0025667 of AI charge
+  remains unattributed in addition to the shared subscription. Independent
+  official Cloudflare pricing checked again.
+- Default rendered document heights in CSS pixels, measured with the same
+  Chromium viewports before/after, light/dark final identical: 1440×900
+  3990→1633; 820×1180 3860→1781; 430×932 6098→2336; 390×844 6593→2476.
+  Healthy fixture default at 430px was 1443px. All final charts use 12px axis
+  text at native container size, with no horizontal overflow. Reviewed actual
+  screenshots in both themes and mobile/tablet/desktop layouts. Consolidated
+  into six expandable groups, with the highest-priority evidence open in an
+  anomalous scenario; healthy starts collapsed. Verified keyboard, WebKit
+  touch selection with vertical scrolling permitted, local Phoenix/UTC labels,
+  separate forecast traces, incident/technical disclosure, shared app selection,
+  and automatic refresh preserving selection, focus and disclosures.
+- Full final regression suite: 619 passed, including 25 Cloud Services tests.
+  Python compile, JavaScript syntax, JSON generation/schema and `git diff
+  --check` passed. Network dashboard browser smoke verified heatmap, all three
+  primary charts, tooltips, selected interval and navigation on the existing
+  loopback HTTP server. The legacy missing favicon response was the only
+  nonfatal network console error. Default synthetic scenario restored; normal
+  projection remains `not_configured`. Existing production credentials,
+  Sheldon application, Cloudflare, LAN/Tailscale and LaunchDaemon configuration
+  were not modified or enabled by this remediation.
+- Next review: `docs/cloud-services.md` documents the thresholds, held-reference
+  bootstrap limitation, conditional scenario assumptions, financial scope and
+  synthetic fixture modes. Confirm recovery policy and billing/telemetry basis
+  with Matthew before future live rollout. Live API entitlement, metered usage
+  completeness and actual invoice reconciliation remain unverified. Defer the
+  explicitly out-of-scope simulations, advanced counterfactuals, incident
+  memory/similarity, cross-domain correlation, notifications, LLMs and added
+  providers. Preview at `http://127.0.0.1:8000/cloud-services.html?synthetic=1`.
+
+## Cloud Services final remediation and local release — December 25, 2026
+
+- E1–E10 reviewed and addressed. Verified-recovery trajectory uses two covered
+  consecutive days, current corroborating evidence and seasonal adjustment;
+  recovered headline changed from $23.38 to $14.12 with $14.08 incurred and
+  $15 advisory budget. Historical elevated scenario remains $34.14.
+- Baselines now separate statistical consistency from independently configured
+  expected efficiency limits and operational verification. Incomplete evidence
+  retains confirmed incident severity and identity; rolling alert windows use
+  hourly abnormal evidence and six clear hours to support recovery. The UI
+  distinguishes incident-open duration and observed abnormal activity.
+- Missing billing hours retain an observed expenditure floor, coverage and
+  counts. Conditional future scenarios exclude unknown historical charges;
+  no precise imputation or reliable headline is claimed. Daily allocation
+  dates are UTC while operational timestamps default to Phoenix.
+- Full suite passed (622 tests at this checkpoint), Python compilation,
+  JavaScript and shell syntax, JSON validation, HTTP plist lint, and Git diff
+  checks. Chromium checked all four requested viewports, both themes, all three
+  ranges and six synthetic scenarios, plus network heatmap/charts/tooltips,
+  selection and navigation. No fatal browser errors.
+- Default degraded fixture restored. Live projection remains not configured;
+  Cloudflare entitlement, aggregate hook coverage, independent expected baseline
+  limits and actual billing reconciliation remain future live requirements.
+  No service reload, live infrastructure change or remote push was performed.
+- Cloud Services and previously approved trusted-LAN HTTP work are separately
+  scoped local commits for review. Unrelated continuity edits remain in the
+  working tree. See `docs/cloud-services.md` for the calculation and setup contract.
