@@ -58,7 +58,7 @@ are not replayed; `StartCalendarInterval` is coalesced and fires after wake.
 | --- | --- | --- |
 | Collector | Core machine service | `system`, as `mbeason`; sole SQLite writer path |
 | Deterministic transform | Core machine service | `system`, as `mbeason`; local files and SQLite only |
-| HTTP server | Core machine service | `system`, as `mbeason`; exactly one loopback-only listener |
+| HTTP server | Core machine service | `system`, as `mbeason`; one service with loopback and trusted LAN listeners |
 | Local storage backup | Core machine service | `system`, as `mbeason`; daily verified local backup, no iCloud dependency |
 | Mesh Signal consumption | Optional context provider within transform | Read-only; missing/inaccessible source emits bounded unavailable context and cannot stop transform |
 | NextDNS refresh | Optional context provider | `gui/501`; credentials remain outside plist and stale/unavailable is non-fatal |
@@ -132,11 +132,20 @@ other TCC-gated locations for core work. The local backup job passes
 
 ## HTTP access and single-instance ownership
 
-The system HTTP plist binds `127.0.0.1:8000`. It is reachable by browser
-sessions on this Mac, including another foreground local user, but is not
-advertised on LAN interfaces. No firewall change is required. This narrows the
-legacy listener, which bound all interfaces even though documented usage was
-`http://localhost:8000`.
+The system HTTP plist runs `bin/serve_dashboard.py` on port 8000. It retains
+`127.0.0.1` for local browsers and the existing tailnet-only Tailscale Serve TCP
+proxy. It also binds the IPv4 address of the configured interface (`en1`, Wi-Fi
+on Terminus) within the trusted LAN subnet `192.168.1.0/24`. The LAN listener
+accepts only peers in that subnet. The server checks the interface every five
+seconds so DHCP address changes within the subnet are followed and loopback
+remains available when Wi-Fi is disconnected. Access is limited to files inside
+`viz/`, with hidden files, directory listings and symlink escapes denied.
+
+The firewall remains enabled. This configuration requires no wildcard listener,
+router port-forwarding or Tailscale Funnel. The Bonjour address on this LAN is
+`http://terminus.local:8000/`. If the trusted network or interface changes,
+review the plist's `--lan-interface` and `--lan-network` before updating the
+system installation.
 
 Only the system domain owns core labels after installation. Installation:
 

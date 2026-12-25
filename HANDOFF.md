@@ -270,6 +270,43 @@ When resuming work:
   use the documented live activation steps and verify the first real collection
   and account coverage before relying on forecasts or financial estimates.
 
+## Private LAN dashboard access — December 24, 2026
+
+- Objective: restore access to port 8000 on Terminus from the trusted LAN,
+  retaining localhost and the existing tailnet-only Tailscale Serve proxy.
+- Branch `main`, HEAD `95a2941`; the existing uncommitted Cloud Services and
+  continuity changes are preserved. The LAN change is uncommitted.
+- Diagnosis: the September system-daemon migration deliberately changed HTTP
+  to loopback-only. The installed service was running, `viz/` was correct,
+  Bonjour advertised `192.168.1.22`, firewall permitted Python, and Tailscale
+  Serve forwarded port 8000 to loopback with Funnel disabled.
+- Source-controlled HTTP plist now invokes `bin/serve_dashboard.py`, which
+  retains loopback and follows the IPv4 address of `en1` within
+  `192.168.1.0/24`, accepting LAN peers only from that subnet. Files outside
+  `viz/`, hidden files and directory listings are denied. The remaining
+  core and optional jobs retain their existing configuration.
+- All 610 unit tests passed. Temporary-port live HTTP checks confirmed the
+  dashboard HTML and three JSON artifacts over both addresses and rejection of
+  attempts to access repository files. Plist lint, shell/Python checks and
+  `git diff --check` passed.
+- Deployment: Matthew approved and authenticated the scoped HTTP LaunchDaemon
+  update. The original plist is backed up under
+  `/Library/Application Support/Prime Observer/http-lan-update.JsTO1H8a/`.
+  The installed plist matches source;
+  system-owned HTTP runs as `mbeason` with only `127.0.0.1:8000` and
+  `192.168.1.22:8000` listening. The firewall is still enabled and the existing
+  tailnet-only Tailscale Serve configuration is unchanged.
+- Live verification: port 8000 returned HTTP 200 for all three dashboard paths,
+  their JSON artifacts, CSS/JS and `latest.csv` on loopback, LAN IPv4, the Bonjour
+  hostname routed explicitly to its advertised LAN address, Tailscale IPv4,
+  and Tailscale MagicDNS. Restricted
+  path probes returned 404. Chrome over the LAN address rendered the heatmap,
+  three latency charts, eleven synthetic charts and the production setup state;
+  only the missing favicon reported a console error. The production JSON is
+  `not_configured`. Tailscale's advertised IPv6 address timed out in a self-test;
+  IPv4 and MagicDNS work. Pipeline integrity and backup dry-run passed. Actual
+  iPhone access and a reboot have yet to be independently exercised.
+
 ## Cloud Services remediation — December 25, 2026
 
 - Objective: implement all five phases of the independent engineering and UX

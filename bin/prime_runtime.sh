@@ -369,7 +369,7 @@ PY
   /usr/bin/python3 "$BASE/bin/storage.py" restore-latest --dry-run >/dev/null \
     && print "Backup: healthy restore_readiness=true" \
     || print "Backup: degraded restore_readiness=false"
-  /usr/sbin/lsof -nP -iTCP:8000 -sTCP:LISTEN 2>/dev/null | /usr/bin/awk 'NR == 1 || NR == 2 {print}'
+  /usr/sbin/lsof -nP -iTCP:8000 -sTCP:LISTEN 2>/dev/null
 }
 
 case "${1:-}" in

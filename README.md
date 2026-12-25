@@ -598,7 +598,7 @@ Investigation, or deterministic summary inputs.
 ## Running The Dashboard
 
 On the configured multi-user Mac, Prime Observer's core collector, transform,
-loopback HTTP server, and local backup can be managed as unprivileged
+private dashboard HTTP server, and local backup can be managed as unprivileged
 system-domain services. See `docs/macos-runtime.md` for lifecycle boundaries,
 installation, status, rollback, and manual Fast User Switching/logout
 validation. Optional provider refresh remains a per-user LaunchAgent and
@@ -608,7 +608,7 @@ Quick start:
 
 ```bash
 python3 bin/transform_latest.py
-python3 -m http.server 8000 --directory viz
+python3 -m http.server 8000 --bind 127.0.0.1 --directory viz
 ```
 
 Then open:
@@ -719,7 +719,7 @@ recommendations, event confidence scores, causal analysis, or event correlation.
 Serve the dashboard locally:
 
 ```bash
-python3 -m http.server 8000 --directory viz
+python3 -m http.server 8000 --bind 127.0.0.1 --directory viz
 ```
 
 Open:

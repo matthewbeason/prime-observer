@@ -200,7 +200,8 @@ git diff --check
 
 After an authorized system installation, also verify system-domain ownership,
 run-count/timestamp progression, SQLite `quick_check`, transform freshness,
-loopback HTTP reachability, one port-8000 listener, and local backup dry-run
+loopback HTTP reachability, one HTTP service with only its loopback and configured
+LAN listeners on port 8000, and local backup dry-run
 restore readiness. Fast User Switching, logout, and reboot checks remain manual
 and must not be initiated without operator approval.
 For rotation changes, check `newsyslog -n -v -f` against the installed Prime

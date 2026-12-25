@@ -1,10 +1,20 @@
 import plistlib
+import ipaddress
+import subprocess
+import sys
+import tempfile
+import threading
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+from urllib.error import HTTPError
+from urllib.request import urlopen
 
 
 ROOT = Path(__file__).resolve().parents[1]
 SYSTEM = ROOT / "launchd" / "system"
+sys.path.insert(0, str(ROOT / "bin"))
+from serve_dashboard import DashboardServer, lan_address
 
 
 class MacOSRuntimeArchitectureTests(unittest.TestCase):
@@ -29,12 +39,58 @@ class MacOSRuntimeArchitectureTests(unittest.TestCase):
         self.assertTrue(collector["RunAtLoad"])
         self.assertTrue(transform["RunAtLoad"])
 
-    def test_http_is_single_loopback_keepalive_service(self):
+    def test_http_is_single_private_keepalive_service(self):
         payload = self.load("com.mbeason.prime-observer.http.plist")
         arguments = payload["ProgramArguments"]
         self.assertTrue(payload["KeepAlive"])
-        self.assertEqual(arguments[arguments.index("--bind") + 1], "127.0.0.1")
-        self.assertEqual(arguments[arguments.index("http.server") + 1], "8000")
+        self.assertTrue(arguments[1].endswith("/bin/serve_dashboard.py"))
+        self.assertEqual(arguments[arguments.index("--port") + 1], "8000")
+        self.assertEqual(arguments[arguments.index("--directory") + 1],
+                         "/Users/mbeason/Projects/prime-observer/viz")
+        self.assertEqual(arguments[arguments.index("--lan-interface") + 1], "en1")
+        self.assertEqual(arguments[arguments.index("--lan-network") + 1], "192.168.1.0/24")
+
+    def test_dashboard_http_scope_and_document_root(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            root = base / "viz"
+            root.mkdir()
+            (root / "index.html").write_text("dashboard")
+            (root / "cloud_services.json").write_text('{}')
+            (root / ".env").write_text("hidden")
+            secret = base / "secret.txt"
+            secret.write_text("private")
+            (root / "escape.txt").symlink_to(secret)
+            (root / "empty").mkdir()
+            with DashboardServer(("127.0.0.1", 0), root,
+                                 ipaddress.IPv4Network("127.0.0.0/8")) as server:
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    base_url = f"http://127.0.0.1:{server.server_port}"
+                    for path, expected in [("/", b"dashboard"), ("/cloud_services.json", b"{}")]:
+                        with urlopen(base_url + path, timeout=2) as response:
+                            self.assertEqual(response.read(), expected)
+                    for path in ("/.env", "/../secret.txt", "/escape.txt", "/empty/"):
+                        with self.assertRaises(HTTPError) as error:
+                            urlopen(base_url + path, timeout=2)
+                        self.assertEqual(error.exception.code, 404)
+                    server.allowed_network = ipaddress.IPv4Network("192.168.1.0/24")
+                    self.assertTrue(server.verify_request(None, ("192.168.1.10", 1234)))
+                    self.assertFalse(server.verify_request(None, ("192.168.2.10", 1234)))
+                    self.assertFalse(server.verify_request(None, ("8.8.8.8", 1234)))
+                finally:
+                    server.shutdown()
+                    thread.join(timeout=2)
+
+    def test_lan_address_tracks_only_configured_private_subnet(self):
+        network = ipaddress.IPv4Network("192.168.1.0/24")
+        for output, expected in (("192.168.1.22\n", "192.168.1.22"),
+                                 ("192.168.1.24\n", "192.168.1.24"),
+                                 ("192.168.2.22\n", None), ("", None)):
+            with patch("serve_dashboard.subprocess.run", return_value=subprocess.CompletedProcess(
+                    [], 0, stdout=output)):
+                self.assertEqual(lan_address("en1", network), expected)
 
     def test_core_backup_is_local_and_keeps_calendar_schedule(self):
         payload = self.load("com.mbeason.prime-observer.storage-backup.plist")
